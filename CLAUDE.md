@@ -37,8 +37,10 @@ Music and audiobook client for jailbroken Kindles. Rust, plus one small C helper
 - KPM 0.2.2 refuses a path to a `.kpkg`; it needs a repository with a `manifest.v2.json`.
 - KPM's "Could not find artifact for given target" means the package isn't in its index: a name spelled
   differently (it's case-sensitive), or `supported_platforms` without this KPM's platform. Ours is null.
-- Everything it asks of the firmware works as `framework`, so it steps down from root (`step_down`).
-  KOReader does need root, so `handover` keeps it.
+- The app steps down from root to `framework` (`step_down`), but first splits off a process that stays
+  root and only runs the sound helper (`output.rs`). 0.2.0 ran the helper as `framework` too: fine in the
+  emulator, but a real KT4 said "The sound output stopped". KOReader needs root, so `handover` keeps it.
+- The mixer leaves `/dev/shm/mstreamPID_*` (144 KB each) behind every player; `output.rs` removes ours.
 - The mixer takes sound in gulps of a second or more, so a command kills the sound helper (`Cut`)
   rather than waiting for a write to finish.
 - The Kindle's bar takes 56 of the 800 lines. Check pages at that height too:

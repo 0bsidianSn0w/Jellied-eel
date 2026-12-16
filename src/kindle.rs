@@ -53,7 +53,7 @@ pub fn let_go_of_everything() {
 }
 
 /// Carries on as the user that Amazon's own screens run as. The Kindle lets that user do
-/// everything this needs, but most ways of starting this start it as root.
+/// everything this needs except perhaps play sound, so only the sound helper is left as root.
 ///
 /// Firmware without that user, or where it can't write to the USB drive, carries on as it is.
 /// This has to come before any threads are started.
@@ -91,6 +91,7 @@ pub fn step_down() {
                 let _ = chown(&f, Some(uid), Some(gid));
             }
         }
+        crate::output::stay_root();
         if libc::initgroups(name.as_ptr(), gid as _) != 0 || libc::setgid(gid) != 0 || libc::setuid(uid) != 0 {
             eprintln!("jellied-eel: couldn't stop being root");
             std::process::exit(1);
@@ -143,7 +144,7 @@ impl Kindle {
         }
         // The helper sits next to this program; which of the two runs depends on firmware.
         let (mut out, mut sound) = (Out::None, vec![]);
-        for h in ["eel-sound-hf", "eel-sound-sf", "eel-sound"] {
+        for h in crate::output::HELPERS {
             let h = here.join(h).display().to_string();
             match run(&h, &["probe"]) {
                 Some(s) if s.ends_with("mixersink") => (out, sound) = (Out::Bluetooth, vec![h]),

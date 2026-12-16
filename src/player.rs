@@ -1,9 +1,8 @@
 //! Plays a book or album from beginning to end, on its own thread.
 
+use crate::output::{Cut, Sink};
 use crate::servers::{Detail, Item, Report};
 use crate::sound::*;
-use std::io::Write;
-use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex};
@@ -92,71 +91,8 @@ fn part(item: &Item, d: &Detail, at: f64) -> (usize, String, f64, f64) {
     (i, name, start, end)
 }
 
-/// Where the sound goes: a program that reads it from its standard input.
-pub struct Sink(Child, Arc<Cut>);
-
-/// Ends the sound at once. Amazon's mixer takes sound in gulps of a second or more, and a
-/// command would otherwise wait for the next one.
-#[derive(Default)]
-pub struct Cut {
-    /// The process that is playing.
-    child: Mutex<Option<i32>>,
-    meant: AtomicBool,
-}
-
-impl Cut {
-    fn now(&self) {
-        if let Some(p) = *self.child.lock().unwrap() {
-            self.meant.store(true, Ordering::SeqCst);
-            // SAFETY: a plain kill. The lock is held, and the process isn't reaped until after
-            // it has been taken out of here, so the number can't belong to anyone else.
-            unsafe { libc::kill(p, libc::SIGKILL) };
-        }
-    }
-}
-
-impl Sink {
-    pub fn start(cmd: &[String], cut: &Arc<Cut>) -> Result<Sink, String> {
-        let (name, args) = cmd.split_first().ok_or("This Kindle has no way to play sound.")?;
-        let c = Command::new(name).args(args).stdin(Stdio::piped()).stdout(Stdio::null()).spawn().map_err(|_| "The sound output won't start.".to_string())?;
-        #[cfg(target_os = "linux")]
-        if let Some(i) = &c.stdin {
-            use std::os::fd::AsRawFd;
-            // A short pipe, so that the place shown is the place heard.
-            // SAFETY: a plain fcntl on a descriptor we own.
-            unsafe { libc::fcntl(i.as_raw_fd(), libc::F_SETPIPE_SZ, 16384) };
-        }
-        *cut.child.lock().unwrap() = Some(c.id() as i32);
-        Ok(Sink(c, cut.clone()))
-    }
-
-    fn write(&mut self, s: &[Frame], volume: f32) -> Result<(), String> {
-        let mut b = Vec::with_capacity(s.len() * 4);
-        for f in s {
-            for v in f {
-                b.extend(((v * volume * 32767.0).clamp(-32768.0, 32767.0) as i16).to_le_bytes());
-            }
-        }
-        self.0.stdin.as_mut().and_then(|i| i.write_all(&b).ok()).ok_or("The sound output stopped. Are your headphones still connected?".into())
-    }
-
-    /// Lets what has been sent play out.
-    fn finish(mut self) {
-        *self.1.child.lock().unwrap() = None;
-        drop(self.0.stdin.take());
-        let end = Instant::now() + Duration::from_secs(3);
-        while Instant::now() < end && matches!(self.0.try_wait(), Ok(None)) {
-            std::thread::sleep(Duration::from_millis(30));
-        }
-    }
-}
-
-impl Drop for Sink {
-    fn drop(&mut self) {
-        *self.1.child.lock().unwrap() = None;
-        let _ = self.0.kill();
-        let _ = self.0.wait();
-    }
+fn bytes(s: &[Frame], volume: f32) -> Vec<u8> {
+    s.iter().flatten().flat_map(|v| ((v * volume * 32767.0).clamp(-32768.0, 32767.0) as i16).to_le_bytes()).collect()
 }
 
 #[derive(Clone)]
@@ -176,7 +112,7 @@ impl Player {
         let p = Player { tx, status: status.clone(), poke: poke.clone(), cut: Arc::default() };
         let cut = p.cut.clone();
         std::thread::spawn(move || {
-            Run { rx, sink_cmd: sink, status, poke, cut, events, job: None, dec: None, sink: None, stretch: Stretch::new(speed), track: 0, told: Instant::now(), shown: (0, 0), moved: Instant::now(), failed_at: None }.run()
+            Run { rx, sink_cmd: sink, status, poke, cut, events, job: None, dec: None, sink: None, stretch: Stretch::new(speed), track: 0, told: Instant::now(), shown: (0, 0), moved: Instant::now(), failed_at: None, died: false }.run()
         });
         p
     }
@@ -213,6 +149,8 @@ struct Run {
     moved: Instant,
     /// Where the last failure was, so that the same one isn't retried for ever.
     failed_at: Option<f64>,
+    /// The output ended by itself.
+    died: bool,
 }
 
 impl Run {
@@ -239,7 +177,8 @@ impl Run {
                         // Opening it again gets past an expired sign-in or a long gap in
                         // the Wi-Fi. Failing twice in one place is final.
                         let at = self.at();
-                        if self.sink.is_some() && self.failed_at != Some(at) {
+                        let again = self.failed_at.is_none_or(|f| (f - at).abs() > 5.0);
+                        if (self.sink.is_some() || std::mem::take(&mut self.died)) && again {
                             self.failed_at = Some(at);
                             continue;
                         }
@@ -281,7 +220,6 @@ impl Run {
     }
 
     fn command(&mut self, c: Cmd) {
-        self.cut.meant.store(false, Ordering::SeqCst);
         match c {
             Cmd::Load(j) => {
                 self.halt();
@@ -377,9 +315,10 @@ impl Run {
         }
         let volume = self.status.lock().unwrap().volume;
         for piece in out.chunks(4096) {
-            if let Err(e) = self.sink.as_mut().unwrap().write(piece, volume) {
+            if let Err(e) = self.sink.as_mut().unwrap().write(&bytes(piece, volume)) {
                 self.sink = None;
-                if self.cut.meant.swap(false, Ordering::SeqCst) {
+                self.died = !self.cut.meant();
+                if !self.died {
                     self.poke.store(true, Ordering::SeqCst);
                     return Err(e);
                 }

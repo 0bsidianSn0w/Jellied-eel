@@ -20,7 +20,8 @@ Audiobookshelf, or your own files. It streams, and it keeps things for listening
   playing, you can leave it playing; opening Jellied Eel again brings it back.
 
 - Shows the Kindle's own bar along the top, unless you hide it in Settings.
-- Runs as the Kindle's ordinary user, `framework`. If it's started as root, it steps down first.
+- Runs as the Kindle's ordinary user, `framework`. Only the small program that makes the sound runs as
+  root, because the Kindle's sound service belongs to root.
 
 ## Books on the Kindle home screen
 

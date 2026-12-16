@@ -7,6 +7,7 @@ mod local;
 mod look;
 mod mock;
 mod net;
+mod output;
 mod player;
 mod screens;
 mod servers;

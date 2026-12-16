@@ -720,6 +720,37 @@ fn pausing_does_not_wait_for_a_slow_output() {
 }
 
 #[test]
+fn a_command_with_nowhere_to_go_does_not_stop_the_sound() {
+    let job = two_files(&scratch("nowhere"));
+    let (tx, rx) = channel();
+    let p = Player::start(vec!["python3".into(), "-Ic".into(), "import sys,time\nwhile sys.stdin.buffer.read(17640): time.sleep(0.02)".into()], 1.0, 1.0, tx);
+    p.send(Cmd::Load(Box::new(job)));
+    until("it plays", || p.now().at > 1.0);
+    p.send(Cmd::To(31.0));
+    until("the last chapter", || p.now().at > 31.5);
+    for _ in 0..3 {
+        // There's no chapter after the last one.
+        p.send(Cmd::Chapter(1));
+        p.send(Cmd::Volume(0.5));
+        let at = p.now().at;
+        until("it goes on", || p.now().at > at + 0.2);
+    }
+    assert!(!p.now().paused && !rx.try_iter().any(|e| matches!(e, Event::Trouble(_))));
+}
+
+#[test]
+fn an_output_that_dies_once_is_started_again() {
+    let dir = scratch("once");
+    let job = two_files(&dir);
+    let once = format!("import os,sys,time\nd={:?}\nif not os.path.exists(d):\n    open(d,'w'); sys.stdin.buffer.read(400000); sys.exit(5)\nwhile sys.stdin.buffer.read(17640): time.sleep(0.02)", dir.join("died").display().to_string());
+    let (tx, rx) = channel();
+    let p = Player::start(vec!["python3".into(), "-Ic".into(), once], 1.0, 1.0, tx);
+    p.send(Cmd::Load(Box::new(job)));
+    until("it gets past it", || p.now().at > 6.0);
+    assert!(!rx.try_iter().any(|e| matches!(e, Event::Trouble(_))));
+}
+
+#[test]
 fn a_dead_output_is_reported_not_looped() {
     let job = two_files(&scratch("dead"));
     let (tx, rx) = std::sync::mpsc::channel();
