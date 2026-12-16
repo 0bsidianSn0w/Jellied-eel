@@ -180,6 +180,7 @@ pub fn run(dir: &Path) -> Result<(), String> {
         (card("Polaris", "The Night Ferry", "", 5, None), 118_000_000),
     ];
     let now = Playing {
+        alone: false,
         title: "The Salt Road Home".into(),
         by: "Imogen Farrow".into(),
         part: "Chapter 12: The Lighthouse Keeper".into(),
@@ -208,12 +209,13 @@ pub fn run(dir: &Path) -> Result<(), String> {
     // 744 is what the Kindle's own bar leaves.
     let high = std::env::var("JELLIED_EEL_HEIGHT").ok().and_then(|h| h.parse().ok()).unwrap_or(800);
     for look in Look::ALL {
-        for page in ["home", "playing", "detail", "storage", "books", "typing", "asking", "welcome"] {
+        for page in ["home", "playing", "alone", "detail", "storage", "books", "typing", "asking", "welcome"] {
             let mut c = Canvas::new(600, high, 167.0);
             let mut ui = Ui { c: &mut c, f: &fonts, look };
             match page {
                 "home" => ui.home(std::slice::from_ref(&sea), &recent, Some(&now)),
                 "playing" => ui.playing(&now),
+                "alone" => ui.playing(&Playing { alone: true, ..now.clone() }),
                 "detail" => ui.detail(
                     &card("The Winter Orchard", "P. D. Marlowe", "Read by Ewan Hale · 11 hr 20 min", 4, None),
                     "A family returns to the farm they sold, for one last harvest.",

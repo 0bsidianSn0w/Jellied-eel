@@ -40,6 +40,8 @@ Music and audiobook client for jailbroken Kindles. Rust, plus one small C helper
 - The library's service, `ccat`, is at `127.0.0.1:9101` (`/query`, `/change`; its Lua is in `/usr/lib/ccat`). It
   wants the header `AuthToken` in exactly those capitals, from `/tmp/session_token`, and a Content-Length, so
   `ureq` can't talk to it. `displayTags: ["NEW"]` hides `percentFinished`. Never write to `cc.db` directly.
+- A book opened from its cover (`Msg::Open`) has `App::cover` set and `pages` starts with `Page::Playing`, not
+  `Page::Tab`. `whole()` goes to the full app, for `Msg::Show` or when the book can't be opened.
 - KPM: `-y` goes before the command, and it is `uninstall` and `remove-repo ID`.
 - KPM 0.2.2 refuses a path to a `.kpkg`; it needs a repository with a `manifest.v2.json`.
 - KPM's "Could not find artifact for given target" means the package isn't in its index: a name spelled

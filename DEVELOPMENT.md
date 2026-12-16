@@ -98,7 +98,8 @@ awake with the screen off, and audiobooks in the library.
 Version 0.2.3, there too: upgrading from 0.2.2 while it played, the question about an unencrypted server, streaming,
 four minutes with the screen off, starting hidden as KOReader does, KPM, and two break-in attempts as the ordinary
 user, neither of which got root. Version 0.2.4: the percentage on covers while listening, pausing and closing, and
-books appearing in the library by default, for new and upgraded installs.
+books appearing in the library by default, for new and upgraded installs. Version 0.2.5: books opened by tapping
+their covers, with and without headphones, switching between them, and each way out.
 
 On a real Kindle Basic (10th generation): opening from the library, the three themes, pairing
 headphones, playing for about five minutes with the screen off, and sound from 0.2.1 after installing it

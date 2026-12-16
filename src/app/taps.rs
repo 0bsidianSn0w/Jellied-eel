@@ -142,6 +142,11 @@ impl App {
 
     pub(super) fn open(&mut self, i: Item) {
         self.go(Page::Detail(i.clone(), None));
+        self.ask_about(i);
+    }
+
+    /// Gets a book's or album's details, which arrive as `Msg::Detail`.
+    pub(super) fn ask_about(&self, i: Item) {
         let (t, h) = (self.tx.clone(), self.hub.clone());
         std::thread::spawn(move || {
             let r = h.detail(&i);

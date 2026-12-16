@@ -45,7 +45,7 @@ pub enum Tap {
 pub type Hits = Vec<([f32; 4], Tap)>;
 
 pub const TABS: [&str; 4] = ["Home", "Music", "Books", "Storage"];
-const M: f32 = 34.0;
+pub const M: f32 = 34.0;
 
 /// A picture, if there is one yet.
 pub type Art = Option<Arc<Image>>;
@@ -82,7 +82,10 @@ pub enum Keys {
     Signs,
 }
 
+#[derive(Clone)]
 pub struct Playing {
+    /// There is no page to go back to, so it offers to exit instead.
+    pub alone: bool,
     pub title: String,
     pub by: String,
     pub part: String,
@@ -166,12 +169,16 @@ impl Ui<'_> {
         let w = self.c.w;
         let y = l.header(self.c, self.f, title);
         let (ex, gear) = if l == Look::Quiet { (w - 96.0, w - 148.0) } else { (M + 10.0, w - M - 12.0) };
-        draw_icon(self.c, Icon::Exit, ex, 41.0, 11.0, INK);
-        self.text(l.body(17.0), ex + 18.0, 47.0, Align::Left, INK, "Exit");
-        hits.push(([ex - 30.0, 0.0, 100.0, 72.0], Tap::Exit));
+        self.exit(ex, 41.0, hits);
         draw_icon(self.c, Icon::Gear, gear, 41.0, 13.0, INK);
         hits.push(([gear - 36.0, 0.0, if l == Look::Quiet { 60.0 } else { w - gear + 36.0 }, 72.0], Tap::Settings));
         y
+    }
+
+    pub fn exit(&mut self, x: f32, y: f32, hits: &mut Hits) {
+        draw_icon(self.c, Icon::Exit, x, y, 11.0, INK);
+        self.text(self.look.body(17.0), x + 18.0, y + 6.0, Align::Left, INK, "Exit");
+        hits.push(([x - 30.0, 0.0, 100.0, 72.0], Tap::Exit));
     }
 
     /// The top of a page reached from another.
@@ -604,8 +611,12 @@ impl Ui<'_> {
         let mut hits = Hits::new();
         self.c.clear(PAPER);
 
-        draw_icon(self.c, Icon::Back, M + 6.0, 38.0, 13.0, INK);
-        hits.push(([0.0, 0.0, 100.0, 76.0], Tap::Back));
+        if p.alone {
+            self.exit(M + 10.0, 38.0, &mut hits);
+        } else {
+            draw_icon(self.c, Icon::Back, M + 6.0, 38.0, 13.0, INK);
+            hits.push(([0.0, 0.0, 100.0, 76.0], Tap::Back));
+        }
         draw_icon(self.c, Icon::Headphones, w - M - 10.0, 38.0, 12.0, INK);
         self.fitted(l.body(16.5), w - M - 32.0, 44.0, Align::Right, SOFT, &p.output, 260.0);
         hits.push(([w - 260.0, 0.0, 260.0, 76.0], Tap::Sound));

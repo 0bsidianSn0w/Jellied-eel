@@ -43,7 +43,9 @@ impl App {
         let (hub, poke, item, det) = (self.hub.clone(), self.player.poke.clone(), i.clone(), d.clone());
         let open = move |n: usize, inside: f64| hub.open(&item, &det, n, inside, &poke);
         let job = Job { item: i.clone(), detail: (**d).clone(), at, open: Box::new(open) };
-        self.go(Page::Playing);
+        if self.cover.is_none() {
+            self.go(Page::Playing);
+        }
         self.sound(Cmd::Load(Box::new(job)));
     }
 
@@ -73,8 +75,14 @@ impl App {
                 Page::Playing | Page::Tab | Page::List(_) => self.dirty |= ten,
                 _ => {}
             },
-            Event::Trouble(e) => self.say(e),
+            Event::Trouble(e) => {
+                if self.opening() {
+                    self.whole();
+                }
+                self.say(e);
+            }
             Event::Ended => {
+                self.over = true;
                 if matches!(self.top(), Page::Playing) {
                     self.back();
                 }

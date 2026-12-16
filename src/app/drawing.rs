@@ -58,6 +58,7 @@ impl App {
                 Out::Bluetooth => self.phones.clone().unwrap_or("Not connected".into()),
                 _ => format!("{:.0}%", self.conf.volume * 100.0),
             },
+            alone: self.cover.is_some(),
         })
     }
 
@@ -70,7 +71,7 @@ impl App {
     pub fn draw_clock(&mut self) {
         self.moved = false;
         let s = self.player.now();
-        if let (Page::Playing, Some((_, _, a, b))) = (self.top(), s.part()) {
+        if let (Page::Playing, false, Some((_, _, a, b))) = (self.top(), self.opening(), s.part()) {
             let look = self.look();
             Ui { c: &mut self.c, f: &self.f, look }.playing_clock((s.at - a) as f32, (b - a) as f32);
         }
@@ -313,7 +314,7 @@ impl App {
             Page::Tab if self.tab == 3 => self.show_storage(&kept),
             Page::Tab => self.show_shelf(from, &kept),
             Page::Playing => {
-                if now.is_some() {
+                if now.is_some() && !self.opening() && !self.ended() {
                     Show::Playing
                 } else {
                     Show::Nothing
@@ -328,7 +329,7 @@ impl App {
             Page::Type(f, s) => self.show_typing(f, s),
         };
 
-        let keys = self.keys;
+        let (keys, ended) = (self.keys, self.ended());
         let mut ui = Ui { c: &mut self.c, f: &self.f, look };
         let mut hits = match show {
             Show::Welcome => ui.welcome("the music and audiobooks folders"),
@@ -340,6 +341,12 @@ impl App {
                 h
             }
             Show::Playing => ui.playing(now.as_ref().expect("checked above")),
+            Show::Nothing if self.cover.is_some() => {
+                let s = if ended { "You've heard this book to its end." } else { "Opening your book…" };
+                let mut h = ui.ask("Now playing", "", &[s.into()], &[], false);
+                ui.exit(crate::screens::M + 10.0, 41.0, &mut h);
+                h
+            }
             Show::Nothing => ui.ask("Now playing", "", &["Getting ready…".into()], &[], true),
             Show::List(t, tab, rows, empty, search) => {
                 let (h, n) = ui.list(

@@ -124,6 +124,9 @@ The audiobooks you've started or kept are in the Kindle's library with their own
 carries on where you were, and the corner of its cover shows how much you've heard, as it does for ebooks.
 Deleting one there only takes away the entry.
 
+A book opened from its cover shows only the player, with **Exit** in the corner. If it's playing, Exit asks
+whether to keep playing. For everything else, open Jellied Eel itself.
+
 Settings, "Books on the Kindle home screen", changes this to only those you've started, or none.
 
 The Kindle files them as documents, so they don't show under its Audiobooks filter.

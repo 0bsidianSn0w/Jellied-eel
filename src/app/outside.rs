@@ -5,9 +5,31 @@ use super::*;
 impl App {
     pub(super) fn want(&mut self, key: String) {
         self.pages.truncate(1);
-        self.say("Opening your book…");
+        self.dirty = true;
+        self.notice = None;
+        if self.cover.is_none() {
+            self.say("Opening your book…");
+        }
         self.wanted = Some((key, Instant::now()));
         self.find_wanted();
+    }
+
+    /// Goes from a single book to the whole app, if that isn't what's there already.
+    pub(super) fn whole(&mut self) {
+        if self.cover.take().is_some() {
+            self.pages = vec![Open(Page::Tab, 0)];
+            self.dirty = true;
+        }
+    }
+
+    /// Whether the book whose cover was opened isn't what the player has, or not yet.
+    pub(super) fn opening(&self) -> bool {
+        self.cover.as_ref().is_some_and(|k| self.player.now().now.is_none_or(|x| key_of(&x.0) != *k))
+    }
+
+    /// Whether that book has just been heard to its end, and nothing has been done since.
+    pub(super) fn ended(&self) -> bool {
+        self.cover.is_some() && self.over && !self.busy()
     }
 
     /// Plays what was asked for, once it's known. Just after starting, the lists are still
@@ -20,6 +42,7 @@ impl App {
         let Some(i) = found else {
             if since.elapsed() > Duration::from_secs(20) {
                 self.wanted = None;
+                self.whole();
                 self.say("That isn't on this Kindle or any of your servers now.");
             }
             return;
@@ -29,13 +52,19 @@ impl App {
         self.pages.truncate(1);
         let s = self.player.now();
         if s.now.is_some_and(|x| key_of(&x.0) == key) {
-            self.go(Page::Playing);
+            if self.cover.is_none() {
+                self.go(Page::Playing);
+            }
             if s.paused {
                 self.sound(Cmd::Toggle);
             }
         } else {
             self.auto = Some(key);
-            self.open(i);
+            if self.cover.is_some() {
+                self.ask_about(i);
+            } else {
+                self.open(i);
+            }
         }
     }
 
@@ -124,7 +153,10 @@ impl App {
                 return serde_json::Value::from(b).to_string();
             }
             "play" => match crate::shelf::unhex(arg) {
-                Some(k) => self.want(k),
+                Some(k) => {
+                    self.whole();
+                    self.want(k);
+                }
                 None => return "no such book".into(),
             },
             "toggle" if s.now.is_some() => self.toggle(),

@@ -157,6 +157,11 @@ pub struct App {
     wanted: Option<(String, Instant)>,
     /// Play this one as soon as its details are here.
     auto: Option<String>,
+    /// Opened from a book's own cover, so there's only the player, with no way into the rest.
+    /// `pages` then starts with the player. Holds the book's key.
+    cover: Option<String>,
+    /// That book has been heard to its end.
+    over: bool,
     shelf: Option<Sender<Vec<(Item, u8)>>>,
     /// The keys and percentages last sent to `shelf`.
     shelf_has: Option<Vec<(String, u8)>>,
@@ -267,6 +272,8 @@ impl App {
             idle: 0,
             wanted: None,
             auto: None,
+            cover: None,
+            over: false,
             shelf,
             shelf_has: None,
             shelving: 0,
@@ -308,7 +315,12 @@ impl App {
     fn back(&mut self) {
         self.stop_code.store(true, Ordering::Relaxed);
         if self.pages.len() > 1 {
-            self.pages.pop();
+            let was = self.pages.pop();
+            // Headphones were wanted before the book could start, and may be there now.
+            if matches!(was, Some(Open(Page::List(List::Sound), _))) && self.opening() && !self.over {
+                self.wanted = self.cover.clone().map(|k| (k, Instant::now()));
+                self.find_wanted();
+            }
         }
         // A page that was only there to wait is of no interest on the way back.
         while matches!(self.pages.last(), Some(Open(Page::Ask(Ask::Wait(_) | Ask::Code(..)), _))) {
@@ -341,11 +353,15 @@ impl App {
             Msg::Show | Msg::Visit => {
                 self.guest = matches!(m, Msg::Visit);
                 self.hidden = false;
+                self.whole();
                 self.dirty = true;
             }
             Msg::Open(key) => {
                 self.guest = false;
                 self.hidden = false;
+                self.cover = Some(key.clone());
+                self.over = false;
+                self.pages = vec![Open(Page::Playing, 0)];
                 self.want(key);
             }
             Msg::Control(line, reply) => {
@@ -392,6 +408,21 @@ impl App {
             Msg::Detail(i, r) => {
                 let mut failed = None;
                 let auto = self.auto.take_if(|k| *k == key_of(&i)).is_some();
+                if auto && self.cover.is_some() {
+                    match r {
+                        Ok(d) => {
+                            let secs = if i.secs > 0.0 { i.secs } else { player::length(&i, &d) };
+                            let (i, d) = (Item { secs, ..i }, Arc::new(d));
+                            let at = self.place(&i, Some(&d));
+                            self.play(&i, &d, at);
+                        }
+                        Err(e) => {
+                            self.whole();
+                            self.say(e);
+                        }
+                    }
+                    return;
+                }
                 if let Some(Open(Page::Detail(x, d), _)) =
                     self.pages.iter_mut().rev().find(|p| matches!(&p.0, Page::Detail(x, _) if *x == i))
                 {

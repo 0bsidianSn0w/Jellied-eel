@@ -341,6 +341,7 @@ fn books_on_the_home_screen_and_control_from_outside() {
 
     let choose = |h: &mut Hand, n: usize| {
         h.app.handle(Msg::Show);
+        h.settle();
         while h.find(&Tap::Settings).is_none() {
             h.tap(Tap::Back);
         }
@@ -616,10 +617,37 @@ fn the_percentage_on_a_cover_follows_the_listener() {
         let v: Value = serde_json::from_str(&b.recv().unwrap()).unwrap();
         v[0]["id"].as_str().unwrap().to_string()
     });
+    let again = key.clone().unwrap();
     h.app.handle(Msg::Open(key.unwrap()));
+    h.settle();
+    assert!(h.find(&Tap::Exit).is_some() && h.find(&Tap::Back).is_none(), "not the rest, even while it opens");
     h.until("it carries on", |h| h.app.status().at > 1.0);
+    // Only the player, and its own pages lead back to it.
+    h.until("the player", |h| h.find(&Tap::PlayPause).is_some());
+    h.shot("alone");
+    let alone =
+        |h: &Hand| h.find(&Tap::Exit).is_some() && h.find(&Tap::Back).is_none() && h.find(&Tap::Tab(0)).is_none();
+    assert!(alone(&h));
+    h.tap(Tap::Chapters);
+    h.tap(Tap::Back);
+    h.until("the player again", |h| alone(h));
+    // Left playing, and then the app itself is opened: all of it.
+    h.tap(Tap::Exit);
+    h.tap(Tap::Button(0));
+    assert!(h.app.hidden && !h.app.status().paused);
+    h.app.handle(Msg::Show);
+    h.until("the whole app", |h| h.find(&Tap::Tab(0)).is_some() && h.find(&Tap::NowPlaying).is_some());
+    // The cover again, while it plays.
+    h.app.handle(Msg::Open(again));
+    h.until("only the player", |h| alone(h));
     h.app.seek_for_test(37.0);
     h.until("it ends", |_| *percent.lock().unwrap() == Some(100));
+    h.until("it says so", |h| h.app.status().now.is_none());
+    h.settle();
+    h.shot("over");
+    assert!(alone(&h) && h.find(&Tap::PlayPause).is_none());
+    h.tap(Tap::Exit);
+    assert!(h.app.quit);
 }
 
 #[test]
@@ -636,4 +664,35 @@ fn an_earlier_choice_of_home_screen_books_is_kept() {
         c.save().unwrap();
         assert_eq!(Config::load(&dir).ok().unwrap().home, Home::Off);
     }
+}
+
+#[test]
+fn a_cover_whose_book_is_gone_leads_to_the_whole_app() {
+    let dir = scratch("gone");
+    let (f, _) = shelf_server(&dir.join("server"));
+    std::fs::create_dir_all(dir.join("media")).unwrap();
+    let note = format!("type=audiobookshelf\naddress={}\nuser=Me\npassword=p@ss\n", f.url);
+    std::fs::write(dir.join("media/add-server.txt"), note).unwrap();
+    let mut h = Hand::new(&dir, disk(&dir.join("media"), 2_000 * MB, Arc::default()));
+    h.until("it asks about encryption", |h| h.find(&Tap::Button(1)).is_some());
+    h.tap(Tap::Button(0));
+    h.tap(Tap::Dismiss);
+    h.until("the book is there", |h| h.find(&Tap::Item(100)).is_some());
+    let (a, b) = channel();
+    h.tap(Tap::Item(100));
+    h.tap(Tap::Play);
+    h.until("it plays", |h| h.app.status().at > 1.0);
+    h.app.handle(Msg::Control("books".into(), a));
+    let v: Value = serde_json::from_str(&b.recv().unwrap()).unwrap();
+    let key = crate::shelf::unhex(v[0]["id"].as_str().unwrap()).unwrap();
+    h.app.handle(Msg::Quit);
+    h.app.finish(&h.rx);
+    drop(h);
+    // Nobody answers at that address any more.
+    let file = dir.join("data/settings.json");
+    let was = std::fs::read_to_string(&file).unwrap();
+    std::fs::write(&file, was.replace(&f.url, "http://127.0.0.1:1")).unwrap();
+    let mut h = Hand::new(&dir, disk(&dir.join("media"), 2_000 * MB, Arc::default()));
+    h.app.handle(Msg::Open(key));
+    h.until("the whole app, and why", |h| h.find(&Tap::Tab(0)).is_some() && h.find(&Tap::Dismiss).is_some());
 }
