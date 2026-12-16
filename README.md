@@ -23,6 +23,38 @@ Audiobookshelf, or your own files. It streams, and it keeps things for listening
 - Runs as the Kindle's ordinary user, `framework`. Only the small program that makes the sound runs as
   root, because the Kindle's sound service belongs to root.
 
+## Your own audiobooks and music
+
+No server is needed. Connect the Kindle by USB, copy files into `audiobooks` or `music` at the top of
+its drive, and eject it. They're under Books and Music; if something new isn't there, use Settings,
+"Look for new music and books".
+
+```
+audiobooks/
+  The Salt Road Home.m4b          one file is one book
+  The Winter Orchard/             a folder of files is one book
+    cover.jpg
+    01 The Letter.mp3
+    02 The Frost.mp3
+  P. D. Marlowe/                  folders can go inside folders
+    Lanterns/
+      Lanterns.m4b
+music/
+  Low Cloud/                      a folder is one album
+    01 Harbour.flac
+```
+
+- MP3, M4A, M4B, AAC, FLAC, Ogg Vorbis and WAV. Not Opus, and not books with copy protection, such as
+  Audible's AAX.
+- Give each book its own folder inside an author's folder. Several books loose in one folder would be
+  taken for one long book.
+- Files play in the order of their names, with 2 before 10. Titles and authors come from the files'
+  tags, or else from the file or folder name.
+- The chapters inside an M4B are used if it has the usual list of them. In a folder, each file is a
+  chapter.
+- The cover is `cover.jpg`, `folder.jpg` or `cover.png` in the folder, or else the picture inside the
+  first file.
+
 ## Books on the Kindle home screen
 
 Settings, "Books on the Kindle home screen", puts audiobooks in the Kindle's library with their own
