@@ -650,7 +650,7 @@ fn plays_through_files_and_reports_the_place() {
             Event::Ended => break,
             Event::Place(_, _, at, r) => seen.push((r, at)),
             Event::Trouble(e) => panic!("{e}"),
-            Event::Changed => {}
+            Event::Changed | Event::Moved(_) => {}
         }
     }
     assert_eq!(seen[0], (Report::Started, 0.0));
@@ -693,6 +693,30 @@ fn player_controls() {
     assert!((29.9..30.3).contains(&p.now().at), "{}", p.now().at);
     assert_eq!(p.now().sleep, Sleep::Off);
     assert!(!rx.try_iter().any(|e| matches!(e, Event::Trouble(_))));
+}
+
+#[test]
+fn pausing_does_not_wait_for_a_slow_output() {
+    let dir = scratch("gulps");
+    let job = two_files(&dir);
+    let gulps = "import sys,time\nwhile sys.stdin.buffer.read(400000): time.sleep(2)";
+    let (tx, rx) = channel();
+    let p = Player::start(vec!["python3".into(), "-Ic".into(), gulps.into()], 1.0, 1.0, tx);
+    p.send(Cmd::Load(Box::new(job)));
+    until("it plays", || p.now().at > 2.0);
+    std::thread::sleep(Duration::from_millis(300));
+    for _ in 0..3 {
+        let t = Instant::now();
+        p.send(Cmd::Pause);
+        until("it pauses", || p.now().paused);
+        assert!(t.elapsed() < Duration::from_millis(400), "{:?}", t.elapsed());
+        let at = p.now().at;
+        p.send(Cmd::Toggle);
+        until("it plays again", || !p.now().paused && p.now().at > at - 1.9);
+    }
+    p.send(Cmd::Chapter(1));
+    until("the next chapter", || p.now().at >= 15.0);
+    assert!(!rx.try_iter().any(|e| matches!(e, Event::Trouble(_))), "cutting it off isn't a fault");
 }
 
 #[test]
@@ -921,6 +945,17 @@ fn a_book_from_sign_in_to_exit() {
     h.until("the place moves", |h| h.app.status().at > 0.5);
     h.app.draw();
     h.shot("6-playing");
+    // The clock moves by itself, and drawing only that looks the same as drawing it all.
+    h.app.handle(Msg::Player(Event::Moved(false)));
+    assert!(h.app.moved && !h.app.dirty);
+    h.tap(Tap::PlayPause);
+    h.until("it stops", |h| h.app.status().paused);
+    h.app.draw();
+    let whole = h.app.c.grey();
+    h.app.draw_clock();
+    assert!(whole == h.app.c.grey());
+    h.tap(Tap::PlayPause);
+    h.until("and starts", |h| !h.app.status().paused);
     h.tap(Tap::Chapters);
     h.tap(Tap::Row(1));
     h.until("the second chapter", |h| h.app.status().at >= 12.0);
@@ -1124,7 +1159,7 @@ fn a_server_written_into_a_file() {
 
 #[test]
 fn every_screen_size_and_theme() {
-    for size in [(600, 800), (758, 1024), (1072, 1448), (1236, 1648), (1264, 1680), (1860, 2480), (1680, 1264), (600, 750)] {
+    for size in [(600, 800), (758, 1024), (1072, 1448), (1236, 1648), (1264, 1680), (1860, 2480), (1680, 1264), (600, 744), (1072, 1348)] {
         let dir = scratch(&format!("size{}x{}", size.0, size.1));
         for n in 0..30 {
             std::fs::create_dir_all(dir.join(format!("music/Album {n}"))).unwrap();

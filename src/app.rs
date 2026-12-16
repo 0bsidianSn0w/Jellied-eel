@@ -144,6 +144,7 @@ pub struct App {
     wake_fetch: Arc<(Mutex<bool>, std::sync::Condvar)>,
     /// Playing or downloading, so the Kindle mustn't sleep.
     awake: Arc<AtomicBool>,
+    dark: Arc<AtomicBool>,
     /// Passes on whether sound is playing, in order.
     playing: Sender<bool>,
     was_playing: bool,
@@ -160,6 +161,8 @@ pub struct App {
     pub guest: bool,
     pub quit: bool,
     pub dirty: bool,
+    /// Only the clock on the player's page has changed.
+    pub moved: bool,
 }
 
 pub fn key_of(i: &Item) -> String {
@@ -336,7 +339,8 @@ impl App {
         });
         let covers = Covers::start(hub.clone(), kindle.media.join(".covers"), tx.clone());
         let awake = Arc::new(AtomicBool::new(false));
-        kindle.stay_awake(awake.clone());
+        let dark = Arc::new(AtomicBool::new(false));
+        kindle.stay_awake(awake.clone(), dark.clone());
         let (playing, said) = channel();
         let k = kindle.clone();
         std::thread::spawn(move || said.iter().for_each(|on| k.announce(on)));
@@ -363,6 +367,7 @@ impl App {
             stop_code: Arc::default(),
             wake_fetch,
             awake,
+            dark,
             playing,
             was_playing: false,
             idle: 0,
@@ -374,6 +379,7 @@ impl App {
             guest: false,
             quit: false,
             dirty: true,
+            moved: false,
             tx,
             conf,
             kindle,
@@ -731,6 +737,11 @@ impl App {
     fn heard(&mut self, e: Event) {
         match e {
             Event::Changed => self.dirty |= matches!(self.top(), Page::Tab | Page::Playing | Page::List(_)),
+            Event::Moved(ten) => match self.top() {
+                Page::Playing if self.notice.is_none() => self.moved = true,
+                Page::Playing | Page::Tab | Page::List(_) => self.dirty |= ten,
+                _ => {}
+            },
             Event::Trouble(e) => self.say(e),
             Event::Ended => {
                 if matches!(self.top(), Page::Playing) {
@@ -865,7 +876,7 @@ impl App {
                 let part = s.part();
                 // Nobody sees a notice while this is hidden, so it's passed on.
                 let notice = if self.hidden { self.notice.take() } else { None };
-                return serde_json::json!({
+                let mut all = serde_json::json!({
                     "playing": self.busy(),
                     "title": s.now.as_ref().map(|x| x.0.title.clone()),
                     "by": s.now.as_ref().map(|x| x.0.by.clone()),
@@ -875,8 +886,12 @@ impl App {
                     "volume": (s.volume * 100.0).round() as u32,
                     "headphones": self.phones,
                     "notice": notice,
-                })
-                .to_string();
+                });
+                // Left out where there's nothing to say, as not every reader knows "null".
+                if let Some(m) = all.as_object_mut() {
+                    m.retain(|_, v| !v.is_null());
+                }
+                return all.to_string();
             }
             "books" => {
                 let b: Vec<_> = self.handy(true).into_iter().take(50).map(|i| serde_json::json!({ "id": crate::shelf::hex(&key_of(&i)), "title": i.title, "by": i.by })).collect();
@@ -1443,8 +1458,24 @@ impl App {
         })
     }
 
+    /// Whether the screen is off, so that drawing would be for nobody.
+    pub fn dark(&self) -> bool {
+        self.dark.load(Ordering::Relaxed)
+    }
+
+    /// Draws just the clock on the player's page.
+    pub fn draw_clock(&mut self) {
+        self.moved = false;
+        let s = self.player.now();
+        if let (Page::Playing, Some((_, _, a, b))) = (self.top(), s.part()) {
+            let look = self.look();
+            Ui { c: &mut self.c, f: &self.f, look }.playing_clock((s.at - a) as f32, (b - a) as f32);
+        }
+    }
+
     pub fn draw(&mut self) {
         self.dirty = false;
+        self.moved = false;
         let Open(page, from) = self.pages.last().expect("there is always a page").clone();
         let now = self.now_playing();
         let space = self.hub.store.space().unwrap_or(Space { total: 0, free: 0, ours: 0, reserve: 0, queued: 0 });

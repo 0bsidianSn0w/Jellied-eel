@@ -407,6 +407,8 @@ impl Ui<'_> {
         let mut hits = Hits::new();
         self.c.clear(PAPER);
         let y = self.top("Jellied Eel", &mut hits);
+        // Moved up as far as it takes to keep both buttons clear of the tabs.
+        let y = y - (y + 616.0 + 14.0 - (self.c.h - 64.0)).clamp(0.0, 70.0);
         let side = 190.0;
         if l == Look::Quiet {
             self.c.circle(w / 2.0, y + 60.0 + side / 2.0, side / 2.0, INK);
@@ -502,6 +504,19 @@ impl Ui<'_> {
         hits
     }
 
+    /// Only the part of the player's page that moves, drawn over what was there. Doing this
+    /// each second costs little; the whole page would cost a fifth of the processor.
+    pub fn playing_clock(&mut self, at: f32, len: f32) -> (f32, f32) {
+        let (l, w) = (self.look, self.c.w);
+        let bar = self.c.h - 190.0;
+        let bw = w - M * 2.0 - 16.0;
+        self.c.rect(0.0, bar - 16.0, w, 52.0, PAPER);
+        l.progress(self.c, M + 8.0, bar, bw, if len > 0.0 { at / len } else { 0.0 });
+        self.text(l.body(16.5), M + 8.0, bar + 30.0, Align::Left, SOFT, &clock(at));
+        self.text(l.body(16.5), w - M - 8.0, bar + 30.0, Align::Right, SOFT, &format!("−{}", clock(len - at)));
+        (bar, bw)
+    }
+
     pub fn playing(&mut self, p: &Playing) -> Hits {
         let l = self.look;
         let (w, h) = (self.c.w, self.c.h);
@@ -515,28 +530,28 @@ impl Ui<'_> {
         self.fitted(l.body(16.5), w - M - 32.0, 44.0, Align::Right, SOFT, &p.output, 260.0);
         hits.push(([w - 260.0, 0.0, 260.0, 76.0], Tap::Sound));
 
-        let side = (h * if l == Look::Marble { 0.43 } else { 0.45 }).min(w - 190.0);
         let top = 84.0;
+        let gap = match l {
+            Look::Marble => 88.0,
+            Look::Quiet => 66.0,
+            Look::Nouveau => 76.0,
+        };
+        // The words come first: with the Kindle's own bar showing there's less height, and the
+        // cover gives way.
+        let words = gap + 54.0 + 28.0;
+        let side = (h * if l == Look::Marble { 0.43 } else { 0.45 }).min(w - 190.0).min(h - 190.0 - words - top);
         self.art(&p.cover, &p.title, [mid - side / 2.0, top, side], true);
         let mut y = top + side;
         if l == Look::Marble {
             l.flourish(self.c, y + 42.0);
         }
-        y += match l {
-            Look::Marble => 88.0,
-            Look::Quiet => 66.0,
-            Look::Nouveau => 76.0,
-        };
+        y += gap;
         let size = if self.c.width(self.f, l.title(34.0), &p.title) > w - M * 2.0 { 27.0 } else { 34.0 };
         self.fitted(l.title(size), mid, y, Align::Center, INK, &p.title, w - M * 2.0);
         self.fitted(l.credit(21.0), mid, y + 29.0, Align::Center, SOFT, &p.by, w - M * 2.0);
         self.fitted(l.body(17.0), mid, y + 54.0, Align::Center, SOFT, &p.part, w - M * 2.0);
 
-        let bar = h - 190.0;
-        let bw = w - M * 2.0 - 16.0;
-        l.progress(self.c, M + 8.0, bar, bw, if p.len > 0.0 { p.at / p.len } else { 0.0 });
-        self.text(l.body(16.5), M + 8.0, bar + 30.0, Align::Left, SOFT, &clock(p.at));
-        self.text(l.body(16.5), w - M - 8.0, bar + 30.0, Align::Right, SOFT, &format!("−{}", clock(p.len - p.at)));
+        let (bar, bw) = self.playing_clock(p.at, p.len);
         hits.push(([M + 8.0, bar - 24.0, bw, 48.0], Tap::Seek(0.0)));
 
         let y = h - 106.0;

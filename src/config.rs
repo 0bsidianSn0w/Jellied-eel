@@ -15,7 +15,9 @@ pub struct Config {
     pub reserve: Option<u64>,
     pub speed: f32,
     pub volume: f32,
-    /// Show the Kindle's own bar along the top.
+    /// Show the Kindle's own bar along the top. Called something else until 0.2, when it was
+    /// off unless asked for; the new name lets everyone start with it on.
+    #[serde(rename = "kindle_bar")]
     pub bar: bool,
     pub places: BTreeMap<String, Place>,
     /// Which books go on the Kindle's own home screen.
@@ -51,7 +53,7 @@ pub struct Place {
 
 impl Default for Config {
     fn default() -> Self {
-        Config { look: "marble".into(), accounts: vec![], reserve: None, speed: 1.0, volume: 0.7, bar: false, places: BTreeMap::new(), home: Home::Off, on_home: BTreeSet::new(), off_home: BTreeSet::new(), file: PathBuf::new() }
+        Config { look: "marble".into(), accounts: vec![], reserve: None, speed: 1.0, volume: 0.7, bar: true, places: BTreeMap::new(), home: Home::Off, on_home: BTreeSet::new(), off_home: BTreeSet::new(), file: PathBuf::new() }
     }
 }
 

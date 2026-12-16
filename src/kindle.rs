@@ -38,6 +38,20 @@ pub struct Kindle {
 const DATA: &str = "/var/local/jellied-eel";
 const MEDIA: &str = "/mnt/us/jellied-eel";
 
+/// Closes whatever was left open by the program that started this. KOReader has the touch
+/// screen to itself for as long as anyone holds its way in, so holding on to that would leave
+/// the Kindle deaf to taps. A folder on the USB drive would stop it being unmounted.
+pub fn let_go_of_everything() {
+    let _ = std::env::set_current_dir("/");
+    // KOReader's own libraries would be no good to the sound helper.
+    std::env::remove_var("LD_LIBRARY_PATH");
+    let open: Vec<i32> = std::fs::read_dir("/proc/self/fd").into_iter().flatten().flatten().filter_map(|e| e.file_name().to_str()?.parse().ok()).collect();
+    for f in open.into_iter().filter(|f| *f > 2) {
+        // SAFETY: this comes first in `main`, when nothing in here has opened anything yet.
+        unsafe { libc::close(f) };
+    }
+}
+
 /// Carries on as the user that Amazon's own screens run as. The Kindle lets that user do
 /// everything this needs, but most ways of starting this start it as root.
 ///
@@ -151,18 +165,18 @@ impl Kindle {
     }
 
     /// Keeps the Kindle from sleeping while `busy`, which would stop the sound. The screen may
-    /// still turn off.
+    /// still turn off, and `dark` says when it has.
     ///
     /// The Kindle says when it's about to sleep and only then can be asked to wait, so each
     /// time it does it gets one answer, as Amazon's own player gives. The wait runs out by
     /// itself, so a crash can't leave the Kindle awake.
-    pub fn stay_awake(&self, busy: Arc<AtomicBool>) {
+    pub fn stay_awake(&self, busy: Arc<AtomicBool>, dark: Arc<AtomicBool>) {
         if !self.real {
             return;
         }
         std::thread::spawn(move || loop {
             let mut c = Command::new("lipc-wait-event");
-            c.args(["-m", POWER, "readyToSuspend"]).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null());
+            c.args(["-m", POWER, "readyToSuspend,goingToScreenSaver,outOfScreenSaver"]).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null());
             #[cfg(target_os = "linux")]
             {
                 use std::os::unix::process::CommandExt;
@@ -176,6 +190,9 @@ impl Kindle {
             }
             if let Ok(mut c) = c.spawn() {
                 for l in BufReader::new(c.stdout.take().expect("piped above")).lines().map_while(Result::ok) {
+                    if l.starts_with("goingToScreenSaver") || l.starts_with("outOfScreenSaver") {
+                        dark.store(l.starts_with('g'), Ordering::Relaxed);
+                    }
                     if l.starts_with("readyToSuspend") && busy.load(Ordering::Relaxed) {
                         set_number(POWER, "deferSuspend", 60);
                     }

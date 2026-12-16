@@ -151,8 +151,6 @@ impl Window {
 #[derive(Clone, PartialEq)]
 pub enum Start {
     Show,
-    /// Show it, and go back to KOReader afterwards. Only for one that is already running.
-    Visit,
     /// Play a book, by its key.
     Open(String),
     /// Run without showing anything.
@@ -181,7 +179,6 @@ pub fn ask(line: &str) -> Option<String> {
 fn already(start: &Start) -> bool {
     let line = match start {
         Start::Show => "show".into(),
-        Start::Visit => "visit".into(),
         Start::Open(k) => format!("open {}", crate::shelf::hex(k)),
         Start::Hidden => return ask("status").is_some(),
     };
@@ -215,9 +212,6 @@ pub fn run(start: Start) -> Result<(), String> {
     for _ in 0..100 {
         if already(&start) {
             return Ok(());
-        }
-        if start == Start::Visit {
-            return Err("Jellied Eel isn't running.".into());
         }
         lock = only_one();
         if lock.is_some() {
@@ -346,12 +340,16 @@ pub fn run(start: Start) -> Result<(), String> {
         if app.hidden && win.shown {
             win.set_shown(false);
             home(real && !app.guest);
-            *waiting.lock().unwrap() = None;
+            let_go(&waiting);
         } else if !app.hidden {
             win.set_shown(true);
         }
         if app.dirty && !app.hidden && !app.quit {
             app.draw();
+            let (w, h) = (app.c.map.width() as usize, app.c.map.height() as usize);
+            win.show(&app.c.grey(), w, h);
+        } else if app.moved && !app.hidden && !app.quit && !app.dark() {
+            app.draw_clock();
             let (w, h) = (app.c.map.width() as usize, app.c.map.height() as usize);
             win.show(&app.c.grey(), w, h);
         }
@@ -361,10 +359,49 @@ pub fn run(start: Start) -> Result<(), String> {
     let shown = win.shown;
     win.set_shown(false);
     home(real && shown && !app.guest);
-    *waiting.lock().unwrap() = None;
+    let_go(&waiting);
     app.finish(&rx);
     let _ = std::fs::remove_file(SOCKET);
     Ok(())
+}
+
+/// Tells whoever is waiting that this is out of sight.
+fn let_go(w: &Mutex<Option<UnixStream>>) {
+    if let Some(mut s) = w.lock().unwrap().take() {
+        let _ = s.write_all(b"done");
+    }
+}
+
+/// Waits for KOReader to close, shows the running one, and starts KOReader again when its
+/// user is finished with it. KOReader itself starts this.
+pub fn handover() -> Result<(), String> {
+    use std::os::unix::process::CommandExt;
+    let dir = std::env::var("KOREADER_DIR").unwrap_or_else(|_| "/mnt/us/koreader".into());
+    // Its start script puts the Kindle's own screen back after it, then deletes its copy.
+    let open = || {
+        let running = std::fs::read_dir("/proc").into_iter().flatten().flatten().filter_map(|e| std::fs::read(e.path().join("cmdline")).ok());
+        std::path::Path::new("/var/tmp/koreader.sh").exists() || running.into_iter().any(|c| c.windows(10).any(|w| w == b"reader.lua"))
+    };
+    let mut left = 60;
+    while open() {
+        left -= 1;
+        if left == 0 {
+            return Err("KOReader didn't close.".into());
+        }
+        std::thread::sleep(Duration::from_secs(1));
+    }
+    // The home screen that script asked for would otherwise land on top.
+    std::thread::sleep(Duration::from_secs(2));
+    if let Some(mut s) = connect("visit") {
+        let mut r = String::new();
+        let _ = s.read_to_string(&mut r);
+        if r != "done" {
+            // Opened from the library meanwhile, so it's no longer a visit.
+            return Ok(());
+        }
+    }
+    let e = std::process::Command::new("sh").arg(format!("{dir}/koreader.sh")).args(["--kual", "--asap"]).env_remove("LD_LIBRARY_PATH").exec();
+    Err(format!("KOReader won't start: {e}"))
 }
 
 fn home(real: bool) {

@@ -191,9 +191,11 @@ pub fn run(dir: &Path) -> Result<(), String> {
     .map(|(a, b)| (a.to_string(), b.to_string()))
     .collect();
 
+    // 744 is what the Kindle's own bar leaves.
+    let high = std::env::var("JELLIED_EEL_HEIGHT").ok().and_then(|h| h.parse().ok()).unwrap_or(800);
     for look in Look::ALL {
         for page in ["home", "playing", "detail", "storage", "books", "typing", "asking", "welcome"] {
-            let mut c = Canvas::new(600, 800, 167.0);
+            let mut c = Canvas::new(600, high, 167.0);
             let mut ui = Ui { c: &mut c, f: &fonts, look };
             match page {
                 "home" => ui.home(std::slice::from_ref(&sea), &recent, Some(&now)),

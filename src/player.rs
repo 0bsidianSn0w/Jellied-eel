@@ -46,6 +46,8 @@ pub enum Sleep {
 pub enum Event {
     /// Something the screen shows has changed.
     Changed,
+    /// A second or so has gone by. True once in ten, for things that show it less exactly.
+    Moved(bool),
     Place(Item, Detail, f64, Report),
     Trouble(String),
     Ended,
@@ -91,10 +93,30 @@ fn part(item: &Item, d: &Detail, at: f64) -> (usize, String, f64, f64) {
 }
 
 /// Where the sound goes: a program that reads it from its standard input.
-pub struct Sink(Child);
+pub struct Sink(Child, Arc<Cut>);
+
+/// Ends the sound at once. Amazon's mixer takes sound in gulps of a second or more, and a
+/// command would otherwise wait for the next one.
+#[derive(Default)]
+pub struct Cut {
+    /// The process that is playing.
+    child: Mutex<Option<i32>>,
+    meant: AtomicBool,
+}
+
+impl Cut {
+    fn now(&self) {
+        if let Some(p) = *self.child.lock().unwrap() {
+            self.meant.store(true, Ordering::SeqCst);
+            // SAFETY: a plain kill. The lock is held, and the process isn't reaped until after
+            // it has been taken out of here, so the number can't belong to anyone else.
+            unsafe { libc::kill(p, libc::SIGKILL) };
+        }
+    }
+}
 
 impl Sink {
-    pub fn start(cmd: &[String]) -> Result<Sink, String> {
+    pub fn start(cmd: &[String], cut: &Arc<Cut>) -> Result<Sink, String> {
         let (name, args) = cmd.split_first().ok_or("This Kindle has no way to play sound.")?;
         let c = Command::new(name).args(args).stdin(Stdio::piped()).stdout(Stdio::null()).spawn().map_err(|_| "The sound output won't start.".to_string())?;
         #[cfg(target_os = "linux")]
@@ -104,7 +126,8 @@ impl Sink {
             // SAFETY: a plain fcntl on a descriptor we own.
             unsafe { libc::fcntl(i.as_raw_fd(), libc::F_SETPIPE_SZ, 16384) };
         }
-        Ok(Sink(c))
+        *cut.child.lock().unwrap() = Some(c.id() as i32);
+        Ok(Sink(c, cut.clone()))
     }
 
     fn write(&mut self, s: &[Frame], volume: f32) -> Result<(), String> {
@@ -119,6 +142,7 @@ impl Sink {
 
     /// Lets what has been sent play out.
     fn finish(mut self) {
+        *self.1.child.lock().unwrap() = None;
         drop(self.0.stdin.take());
         let end = Instant::now() + Duration::from_secs(3);
         while Instant::now() < end && matches!(self.0.try_wait(), Ok(None)) {
@@ -129,6 +153,7 @@ impl Sink {
 
 impl Drop for Sink {
     fn drop(&mut self) {
+        *self.1.child.lock().unwrap() = None;
         let _ = self.0.kill();
         let _ = self.0.wait();
     }
@@ -140,6 +165,7 @@ pub struct Player {
     pub status: Arc<Mutex<Status>>,
     /// Shared with streams, so that a stalled one gives way to the next command.
     pub poke: Arc<AtomicBool>,
+    cut: Arc<Cut>,
 }
 
 impl Player {
@@ -147,15 +173,20 @@ impl Player {
         let (tx, rx) = channel();
         let status = Arc::new(Mutex::new(Status { speed, volume, paused: true, ..Default::default() }));
         let poke = Arc::new(AtomicBool::new(false));
-        let p = Player { tx, status: status.clone(), poke: poke.clone() };
+        let p = Player { tx, status: status.clone(), poke: poke.clone(), cut: Arc::default() };
+        let cut = p.cut.clone();
         std::thread::spawn(move || {
-            Run { rx, sink_cmd: sink, status, poke, events, job: None, dec: None, sink: None, stretch: Stretch::new(speed), track: 0, told: Instant::now(), shown: (0, 0), failed_at: None }.run()
+            Run { rx, sink_cmd: sink, status, poke, cut, events, job: None, dec: None, sink: None, stretch: Stretch::new(speed), track: 0, told: Instant::now(), shown: (0, 0), moved: Instant::now(), failed_at: None }.run()
         });
         p
     }
 
     pub fn send(&self, c: Cmd) {
         self.poke.store(true, Ordering::SeqCst);
+        // Before it's sent, so that this can't end the sound that the command starts.
+        if matches!(c, Cmd::Load(_) | Cmd::Pause | Cmd::To(_) | Cmd::By(_) | Cmd::Chapter(_) | Cmd::Stop) {
+            self.cut.now();
+        }
         let _ = self.tx.send(c);
     }
 
@@ -169,6 +200,7 @@ struct Run {
     sink_cmd: Vec<String>,
     status: Arc<Mutex<Status>>,
     poke: Arc<AtomicBool>,
+    cut: Arc<Cut>,
     events: Sender<Event>,
     job: Option<(Box<Job>, Arc<Detail>)>,
     dec: Option<Decoder>,
@@ -176,7 +208,9 @@ struct Run {
     stretch: Stretch,
     track: usize,
     told: Instant,
+    /// The part and the second last told to the screen, and when.
     shown: (usize, u64),
+    moved: Instant,
     /// Where the last failure was, so that the same one isn't retried for ever.
     failed_at: Option<f64>,
 }
@@ -247,6 +281,7 @@ impl Run {
     }
 
     fn command(&mut self, c: Cmd) {
+        self.cut.meant.store(false, Ordering::SeqCst);
         match c {
             Cmd::Load(j) => {
                 self.halt();
@@ -338,12 +373,16 @@ impl Run {
         let secs = sound.len() as f64 / RATE as f64;
         let out = self.stretch.run(sound);
         if self.sink.is_none() {
-            self.sink = Some(Sink::start(&self.sink_cmd)?);
+            self.sink = Some(Sink::start(&self.sink_cmd, &self.cut)?);
         }
         let volume = self.status.lock().unwrap().volume;
         for piece in out.chunks(4096) {
             if let Err(e) = self.sink.as_mut().unwrap().write(piece, volume) {
                 self.sink = None;
+                if self.cut.meant.swap(false, Ordering::SeqCst) {
+                    self.poke.store(true, Ordering::SeqCst);
+                    return Err(e);
+                }
                 // Not an interruption, whatever else has been asked for.
                 self.poke.store(false, Ordering::SeqCst);
                 return Err(e);
@@ -367,13 +406,20 @@ impl Run {
         if sleep {
             self.pause();
         }
-        // E-ink is slow and costs power: the screen is told once in ten seconds, or when
-        // the chapter changes.
-        let mark = (self.status.lock().unwrap().part().map_or(0, |p| p.0), at as u64 / 10);
-        if mark != self.shown {
-            self.shown = mark;
+        let part = self.status.lock().unwrap().part().map_or(0, |p| p.0);
+        if part != self.shown.0 {
             let _ = self.events.send(Event::Changed);
+        } else if at as u64 != self.shown.1 && self.moved.elapsed() >= Duration::from_millis(950) {
+            self.moved = Instant::now();
+            let _ = self.events.send(Event::Moved(at as u64 / 10 != self.shown.1 / 10));
+        } else {
+            return self.report();
         }
+        self.shown = (part, at as u64);
+        self.report()
+    }
+
+    fn report(&mut self) -> Result<(), String> {
         if self.told.elapsed() >= REPORT {
             self.tell(Report::Going);
         }

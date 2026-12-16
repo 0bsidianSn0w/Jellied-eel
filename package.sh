@@ -18,9 +18,10 @@ zig cc -target arm-linux-gnueabi.2.12 -mcpu=cortex_a8 -Os -s -Wall -Wl,-z,lazy -
 
 version=$(target/debug/jellied-eel version)
 target/debug/jellied-eel icon build/icon.png
-cp package/launch.sh package/install.sh package/uninstall.sh package/README.txt $root/
+cp package/launch.sh package/install.sh package/uninstall.sh package/koreader.sh package/README.txt $root/
+cp -r package/jelliedeel.koplugin $root/
 cp assets/fonts/*OFL* $root/licences/
-cat $root/bin/* | sha256sum | cut -c1-16 > $root/BUILD
+cat $root/bin/* $root/jelliedeel.koplugin/* | sha256sum | cut -c1-16 > $root/BUILD
 awk -v icon="$(base64 -w0 build/icon.png)" '{ i = index($0, "@ICON@"); if (i) $0 = substr($0, 1, i - 1) icon; print }' package/scriptlet.sh > "$root/scriptlets/Jellied Eel.sh"
 cat > $root/manifest.json <<M
 {
@@ -40,6 +41,6 @@ chmod 755 $root/*.sh $root/bin/* "$root/scriptlets/Jellied Eel.sh"
 usb=build/usb
 mkdir -p $usb/documents $usb/jellied-eel/app $usb/jellied-eel/certificates $usb/music $usb/audiobooks
 cp "$root/scriptlets/Jellied Eel.sh" $usb/documents/
-cp -r $root/bin $root/BUILD $root/launch.sh $root/README.txt $root/licences $usb/jellied-eel/app/
+cp -r $root/bin $root/BUILD $root/launch.sh $root/koreader.sh $root/jelliedeel.koplugin $root/README.txt $root/licences $usb/jellied-eel/app/
 (cd $usb && bsdtar -a -cf "../../dist/jellied-eel_${version}_usb.zip" *)
 ls -l dist
