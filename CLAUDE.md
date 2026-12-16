@@ -37,12 +37,15 @@ Music and audiobook client for jailbroken Kindles. Rust, plus one small C helper
   the script ends. So `launch.sh` waits for the app, and a second start waits on the first through
   the socket. Going Home kills the script with `-9`, but not the app.
 - Writing to a `.sh` in `documents` takes it out of the library for about 15 seconds.
+- KPM: `-y` goes before the command, and it is `uninstall` and `remove-repo ID`.
 - KPM 0.2.2 refuses a path to a `.kpkg`; it needs a repository with a `manifest.v2.json`.
 - KPM's "Could not find artifact for given target" means the package isn't in its index: a name spelled
   differently (it's case-sensitive), or `supported_platforms` without this KPM's platform. Ours is null.
 - The app steps down from root to `framework` (`step_down`), but first splits off a process that stays
   root and only runs the sound helper (`output.rs`). 0.2.0 ran the helper as `framework` too: fine in the
   emulator, but a real KT4 said "The sound output stopped". KOReader needs root, so `handover` keeps it.
+- `/var/tmp` is open to everyone with no sticky bit, so `framework` can rename even root's folders there. The
+  root process therefore runs the sound helper through a file it opened at the start, never by name.
 - The mixer leaves `/dev/shm/mstreamPID_*` (144 KB each) behind every player; `output.rs` removes ours.
 - The mixer takes sound in gulps of a second or more, so a command kills the sound helper (`Cut`)
   rather than waiting for a write to finish.
@@ -58,4 +61,6 @@ The emulator, firmware and QEMU are in `~/.cache/jellied-eel` (not in this repo)
 it, `shot NAME` takes a picture, `tap X Y` taps and `put` installs the latest build. It has no
 Bluetooth, so `put` uses a stand-in `lipc-get-prop` that claims headphones while `/tmp/phones`
 exists. It reboots where a real Kindle would sleep. Another chat may be using it: check `pgrep -af qemu-system`
-first. `kt4-eel` is a second machine, for running beside it with `--ssh-port 2232 --wifi-ssh-port 2233`.
+first. To run beside it, copy
+`machines/kt4` under a new name (`cp --reflink`, and the name in `machine.json`) and start that with
+`--ssh-port 2232 --wifi-ssh-port 2233`.

@@ -94,6 +94,10 @@ repository on the same computer: installing, opening from the Kindle's library, 
 screen and back, upgrading while playing, and removing. Running without root, including keeping
 awake with the screen off, and audiobooks in the library.
 
+Version 0.2.3, there too: upgrading from 0.2.2 while it played, the question about an unencrypted server, streaming,
+four minutes with the screen off, starting hidden as KOReader does, KPM, and two break-in attempts as the ordinary
+user, neither of which got root.
+
 On a real Kindle Basic (10th generation): opening from the library, the three themes, pairing
 headphones, playing for about five minutes with the screen off, and sound from 0.2.1 after installing it
 with KPM.
