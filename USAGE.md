@@ -85,7 +85,8 @@ music/
   jump anywhere.
 - **Chapters** lists them all. For an album, this is **Up next**.
 - **Speed** goes from 0.75× to 3×, without changing the pitch.
-- **Sleep timer** stops after 10 to 90 minutes, or at the end of the chapter.
+- **Sleep timer** stops after 10 to 90 minutes, or at the end of the chapter. For music, it can stop at
+  the end of the song, or after 3 or 5 songs.
 
 Pausing and carrying on repeats about two seconds, so that you can pick up the thread.
 

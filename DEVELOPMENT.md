@@ -59,7 +59,8 @@ screen and back, upgrading while playing, and removing. Running without root, in
 awake with the screen off, and audiobooks in the library.
 
 On a real Kindle Basic (10th generation): opening from the library, the three themes, pairing
-headphones, and playing for about five minutes with the screen off.
+headphones, playing for about five minutes with the screen off, and sound from 0.2.1 after installing it
+with KPM.
 
 The KOReader plugin has been run only against stand-ins for KOReader, not KOReader itself.
 
