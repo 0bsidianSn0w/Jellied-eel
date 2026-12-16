@@ -687,12 +687,38 @@ fn player_controls() {
     p.send(Cmd::Chapter(-1));
     until("back to the start of this one", || (15.0..16.5).contains(&p.now().at));
     // Sleeping at the end of the chapter.
-    p.send(Cmd::Sleep(Sleep::Chapter));
+    p.send(Cmd::Sleep(Sleep::Parts(1)));
     p.send(Cmd::To(29.5));
     until("it stops at the end of the chapter", || p.now().paused);
     assert!((29.9..30.3).contains(&p.now().at), "{}", p.now().at);
     assert_eq!(p.now().sleep, Sleep::Off);
     assert!(!rx.try_iter().any(|e| matches!(e, Event::Trouble(_))));
+}
+
+#[test]
+fn sleeps_after_songs() {
+    let dir = scratch("songs");
+    let mut job = two_files(&dir);
+    // Each file is a song, and is said to be longer than it is.
+    job.detail.chapters.clear();
+    for (n, t) in job.detail.tracks.iter_mut().enumerate() {
+        (t.secs, t.start) = (21.0, n as f64 * 21.0);
+    }
+    let (tx, _rx) = std::sync::mpsc::channel();
+    let slow = "import sys,time\nwhile sys.stdin.buffer.read(17640): time.sleep(.02)";
+    let p = Player::start(vec!["python3".into(), "-Ic".into(), slow.into()], 1.0, 0.5, tx);
+    p.send(Cmd::Load(Box::new(job)));
+    until("it plays", || p.now().at > 0.2);
+    p.send(Cmd::Sleep(Sleep::Parts(1)));
+    p.send(Cmd::To(18.0));
+    until("it stops after the song", || p.now().paused);
+    assert_eq!((p.now().at, p.now().sleep), (21.0, Sleep::Off));
+    // More songs than are left: the end of the album, and then it's forgotten.
+    p.send(Cmd::Sleep(Sleep::Parts(3)));
+    p.send(Cmd::To(38.0));
+    p.send(Cmd::Toggle);
+    until("the album ends", || p.now().now.is_none());
+    assert_eq!(p.now().sleep, Sleep::Off);
 }
 
 #[test]

@@ -88,7 +88,8 @@ pub struct Playing {
     pub paused: bool,
     pub book: bool,
     pub speed: f32,
-    pub sleep: Option<u32>,
+    /// When it will stop, in a few words.
+    pub sleep: Option<String>,
     pub output: String,
 }
 
@@ -571,7 +572,7 @@ impl Ui<'_> {
 
         let y = h - 28.0;
         let speed = format!("{}×", (p.speed * 100.0).round() / 100.0);
-        let sleep = p.sleep.map_or("Sleep timer".to_string(), |m| format!("{m} min"));
+        let sleep = p.sleep.clone().unwrap_or("Sleep timer".into());
         let list = if p.book { "Chapters" } else { "Up next" };
         for (x, icon, s, tap) in [
             (w * 0.18, Icon::Chapters, list.to_string(), Tap::Chapters),

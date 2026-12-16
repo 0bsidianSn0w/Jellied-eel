@@ -38,7 +38,8 @@ pub enum Sleep {
     #[default]
     Off,
     At(Instant),
-    Chapter,
+    /// After this many more chapters or songs have ended, the one playing included.
+    Parts(u32),
 }
 
 #[derive(Clone, Debug)]
@@ -67,6 +68,25 @@ impl Status {
     pub fn part(&self) -> Option<(usize, String, f64, f64)> {
         let (item, d) = self.now.as_ref()?;
         Some(part(item, d, self.at))
+    }
+
+    /// Moves the place on as it plays. True if it's time to sleep.
+    fn go_on(&mut self, to: f64) -> bool {
+        let before = self.part().map(|p| p.0);
+        self.at = to;
+        let ended = self.part().map(|p| p.0) != before;
+        let sleep = match &mut self.sleep {
+            Sleep::At(t) => Instant::now() >= *t,
+            Sleep::Parts(n) => {
+                *n -= (ended && *n > 0) as u32;
+                *n == 0
+            }
+            Sleep::Off => false,
+        };
+        if sleep {
+            self.sleep = Sleep::Off;
+        }
+        sleep
     }
 }
 
@@ -329,18 +349,8 @@ impl Run {
         }
         let (sleep, at) = {
             let mut s = self.status.lock().unwrap();
-            let before = s.part().map(|p| p.0);
-            s.at += secs;
-            let ended = s.part().map(|p| p.0) != before;
-            let sleep = match s.sleep {
-                Sleep::At(t) => Instant::now() >= t,
-                Sleep::Chapter => ended,
-                Sleep::Off => false,
-            };
-            if sleep {
-                s.sleep = Sleep::Off;
-            }
-            (sleep, s.at)
+            let to = s.at + secs;
+            (s.go_on(to), s.at)
         };
         if sleep {
             self.pause();
@@ -371,14 +381,22 @@ impl Run {
         self.dec = None;
         if let Some(t) = d.tracks.get(next) {
             // The real start of the next file, whatever its length was said to be.
-            self.status.lock().unwrap().at = t.start;
+            let sleep = self.status.lock().unwrap().go_on(t.start);
+            if sleep {
+                self.pause();
+            }
             return Ok(());
         }
         if let Some(s) = self.sink.take() {
             s.finish();
         }
         if let Some((j, d)) = &self.job {
-            self.status.lock().unwrap().at = length(&j.item, d);
+            let mut s = self.status.lock().unwrap();
+            s.at = length(&j.item, d);
+            // There's nothing left to count, and it isn't meant for whatever is played next.
+            if matches!(s.sleep, Sleep::Parts(_)) {
+                s.sleep = Sleep::Off;
+            }
         }
         self.halt();
         let _ = self.events.send(Event::Ended);

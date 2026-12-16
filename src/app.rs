@@ -1265,7 +1265,20 @@ impl App {
             }
             List::Speed => ("Speed".into(), Self::SPEEDS.iter().map(|v| row(&format!("{v}×"), String::new(), *v == s.speed)).collect()),
             List::Sleep => {
-                let mut r = vec![row("Off", String::new(), s.sleep == Sleep::Off), row("At the end of this chapter", String::new(), s.sleep == Sleep::Chapter)];
+                let (counts, book) = self.sleeps();
+                let left = match s.sleep {
+                    Sleep::At(t) => format!("{} min left", minutes(t)),
+                    _ => String::new(),
+                };
+                let mut r = vec![row("Off", left, s.sleep == Sleep::Off)];
+                r.extend(counts.iter().map(|&n| {
+                    let title = match (n, book) {
+                        (1, true) => "At the end of this chapter".into(),
+                        (1, false) => "At the end of this song".into(),
+                        (n, _) => format!("After {n} songs"),
+                    };
+                    row(&title, self.until(n), s.sleep == Sleep::Parts(n))
+                }));
                 r.extend(Self::SLEEPS.iter().map(|m| row(&format!("In {m} minutes"), String::new(), false)));
                 ("Sleep timer".into(), r)
             }
@@ -1330,6 +1343,26 @@ impl App {
         }
     }
 
+    /// How many chapters or songs the sleep timer offers to wait for, and whether it's a book.
+    /// It goes by the whole album, not by what's left, so that lines don't move under a finger.
+    fn sleeps(&self) -> (Vec<u32>, bool) {
+        let Some((i, d)) = self.player.now().now else { return (vec![], true) };
+        let book = i.kind == Kind::Book;
+        let all = parts(&d).len() as u32;
+        (if book { vec![1] } else { [1, 3, 5].into_iter().filter(|n| *n == 1 || *n < all).collect() }, book)
+    }
+
+    /// How long it will be until this many chapters or songs have ended.
+    fn until(&self, n: u32) -> String {
+        let s = self.player.now();
+        let (Some((i, d)), Some((at, ..))) = (&s.now, s.part()) else { return String::new() };
+        let p = parts(d);
+        match p.get(at + n as usize) {
+            None if n > 1 => "When the album ends".into(),
+            x => clock(((x.map_or(player::length(i, d), |x| x.1) - s.at) / s.speed as f64).max(0.0) as f32),
+        }
+    }
+
     fn choose(&mut self, l: List, n: usize) {
         match l {
             List::Parts => {
@@ -1347,10 +1380,11 @@ impl App {
                 }
             }
             List::Sleep => {
-                let s = match n {
-                    0 => Sleep::Off,
-                    1 => Sleep::Chapter,
-                    n => Sleep::At(Instant::now() + Duration::from_secs(Self::SLEEPS.get(n - 2).copied().unwrap_or(30) * 60)),
+                let (counts, _) = self.sleeps();
+                let s = match n.checked_sub(1) {
+                    None => Sleep::Off,
+                    Some(n) if n < counts.len() => Sleep::Parts(counts[n]),
+                    Some(n) => Sleep::At(Instant::now() + Duration::from_secs(Self::SLEEPS.get(n - counts.len()).copied().unwrap_or(30) * 60)),
                 };
                 self.player.send(Cmd::Sleep(s));
                 self.back();
@@ -1448,8 +1482,11 @@ impl App {
             book: i.kind == Kind::Book,
             speed: s.speed,
             sleep: match s.sleep {
-                Sleep::At(t) => Some(t.saturating_duration_since(Instant::now()).as_secs().div_ceil(60) as u32),
-                _ => None,
+                Sleep::At(t) => Some(format!("{} min", minutes(t))),
+                Sleep::Parts(1) if i.kind == Kind::Book => Some("End of chapter".into()),
+                Sleep::Parts(1) => Some("End of song".into()),
+                Sleep::Parts(n) => Some(format!("{n} songs")),
+                Sleep::Off => None,
             },
             output: match self.kindle.out {
                 Out::Bluetooth => self.phones.clone().unwrap_or("Not connected".into()),
@@ -1673,6 +1710,11 @@ impl App {
             self.kindle.announce(false);
         }
     }
+}
+
+/// How many minutes are left until then, the one that has begun included.
+fn minutes(t: Instant) -> u64 {
+    t.saturating_duration_since(Instant::now()).as_secs().div_ceil(60)
 }
 
 /// How often the headphones and downloads are looked at.
