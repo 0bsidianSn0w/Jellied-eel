@@ -3,7 +3,7 @@
 # Changes nothing else. Nothing is sent anywhere.
 su=/var/local/mkk/su
 if [ "$(id -u)" != 0 ] && [ -z "$1" ] && [ -x $su ]; then
-    exec $su -c "sh $0 again"
+    exec $su -c "sh '$0' again"
 fi
 out=/mnt/us/jellied-eel/bt-log.txt
 {
@@ -16,6 +16,6 @@ out=/mnt/us/jellied-eel/bt-log.txt
     echo "== properties"; lipc-probe com.lab126.btfd 2>&1; lipc-probe com.lab126.audiomgrd 2>&1
     echo "== system log"
     grep -iE "btfd|bluetooth|btmanager|bt_wizard|a2dp|avrcp|audiomgrd|mixer|playermgr|jelliedeel|eel-sound|shell_integration" /var/log/messages | tail -n 2500
-} > $out 2>&1
+} > "$out" 2>&1
 sync
 echo "Saved $(wc -l < $out) lines to $out"

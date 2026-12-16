@@ -9,7 +9,7 @@ use crate::hub::Hub;
 use crate::kindle::{Kindle, Out};
 use crate::local::HERE;
 use crate::look::*;
-use crate::net::{Res, SIGNED_OUT, UNTRUSTED};
+use crate::net::{Res, PLAIN, SIGNED_OUT, UNTRUSTED};
 use crate::player::{self, parts, Cmd, Event, Job, Player, Sleep};
 use crate::screens::*;
 use crate::servers::*;
@@ -20,18 +20,6 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
-
-/// What is needed to sign in to a server, as it is gathered.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Join {
-    brand: Brand,
-    url: String,
-    user: String,
-    password: String,
-    pin: String,
-    /// Using Jellyfin's short code in place of a password.
-    quick: bool,
-}
 
 pub enum Msg {
     Tap(f32, f32),
@@ -81,18 +69,20 @@ enum List {
     Home,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, PartialEq)]
 enum Ask {
     Exit,
     Delete(Item, u64),
     Forget(String, String),
     Method(Join),
     Trust(Join, Refused),
+    /// The connection isn't encrypted.
+    Plain(Join),
     Code(Join, String),
     Wait(String),
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, PartialEq)]
 enum Field {
     Search(Kind),
     Address(Join),
@@ -180,9 +170,7 @@ fn span(secs: f64) -> String {
 
 fn random() -> String {
     let mut b = [0u8; 8];
-    if let Ok(mut f) = std::fs::File::open("/dev/urandom") {
-        let _ = std::io::Read::read_exact(&mut f, &mut b);
-    }
+    rustls::crypto::aws_lc_rs::default_provider().secure_random.fill(&mut b).expect("the system has random numbers");
     b.iter().map(|b| format!("{b:02x}")).collect()
 }
 
@@ -271,6 +259,11 @@ fn trim(dir: &std::path::Path) {
 }
 
 pub fn picture(b: &[u8]) -> Option<Image> {
+    // Pictures come from anywhere, and a bad one is only worth doing without.
+    std::panic::catch_unwind(|| decode(b)).ok()?
+}
+
+fn decode(b: &[u8]) -> Option<Image> {
     let mut r = image::ImageReader::new(std::io::Cursor::new(b)).with_guessed_format().ok()?;
     let mut lim = image::Limits::default();
     // Covers inside files can be any size, and some Kindles have very little memory.
@@ -933,7 +926,7 @@ impl App {
             "subsonic" | "navidrome" => Brand::Subsonic,
             _ => return self.say("add-server.txt needs a line like: type = jellyfin"),
         };
-        let j = Join { brand, url: get("address"), user: get("user"), password: get("password"), pin: String::new(), quick: false };
+        let j = Join { brand, url: get("address"), user: get("user"), password: get("password"), pin: String::new(), quick: false, plain: false };
         if j.url.is_empty() || j.user.is_empty() {
             return self.say("add-server.txt needs lines for address and user.");
         }
@@ -948,7 +941,7 @@ impl App {
             self.stop_code = Arc::default();
             let stop = self.stop_code.clone();
             std::thread::spawn(move || {
-                let (url, q) = match Server::quick_start(&j.url, &key, &trust) {
+                let (url, q) = match Server::quick_start(&j, &key, &trust) {
                     Ok(x) => x,
                     Err(e) => return t.send(Msg::Code(j, Err(e), trust.refused())),
                 };
@@ -969,7 +962,7 @@ impl App {
             return;
         }
         std::thread::spawn(move || {
-            let r = Server::sign_in(j.brand, &j.url, &j.user, &j.password, &key, &random(), &trust);
+            let r = Server::sign_in(&j, &key, &random(), &trust);
             let refused = trust.refused();
             t.send(Msg::Joined(j, r, refused))
         });
@@ -986,6 +979,7 @@ impl App {
         self.drop_wait();
         match refused {
             Some(r) if e == UNTRUSTED => self.go(Page::Ask(Ask::Trust(j, r))),
+            _ if e == PLAIN => self.go(Page::Ask(Ask::Plain(j))),
             _ => self.say(e),
         }
     }
@@ -1006,8 +1000,7 @@ impl App {
                 self.refresh(a.key.clone());
                 self.pages.truncate(1);
                 self.tab = 0;
-                let plain = if a.url.starts_with("http://") { " Its address isn't encrypted, which is fine at home." } else { "" };
-                self.say(format!("Signed in to {}.{plain}", a.name));
+                self.say(format!("Signed in to {}.", a.name));
             }
         }
     }
@@ -1221,11 +1214,22 @@ impl App {
             (Ask::Method(j), 0) => self.join(Join { quick: true, ..j }),
             (Ask::Method(j), 1) => self.go(Page::Type(Field::User(j), String::new())),
             (Ask::Trust(j, r), 0) => {
-                self.pages.pop();
-                self.join(Join { pin: r.print, ..j });
+                self.agreed(Join { pin: r.print, ..j });
+            }
+            (Ask::Plain(j), 0) => {
+                self.agreed(Join { plain: true, ..j });
             }
             _ => self.back(),
         }
+    }
+
+    /// Goes on with a server, and doesn't ask again if the password turns out to be wrong.
+    fn agreed(&mut self, j: Join) {
+        self.pages.pop();
+        if let Some(Open(Page::Type(Field::Password(before), _), _)) = self.pages.last_mut() {
+            (before.pin, before.plain) = (j.pin.clone(), j.plain);
+        }
+        self.join(j);
     }
 
     fn exit(&mut self) {
@@ -1449,7 +1453,7 @@ impl App {
             List::Servers | List::Certificates => {}
             List::Brand => {
                 if let Some(b) = Self::BRANDS.get(n) {
-                    let j = Join { brand: b.0, url: String::new(), user: String::new(), password: String::new(), pin: String::new(), quick: false };
+                    let j = Join { brand: b.0, url: String::new(), user: String::new(), password: String::new(), pin: String::new(), quick: false, plain: false };
                     self.go(Page::Type(Field::Address(j), String::new()));
                 }
             }
@@ -1651,6 +1655,16 @@ impl App {
                             .chain(["Only trust it if this is your own server and the fingerprint matches.".to_string()])
                             .collect(),
                         vec!["Trust this certificate", "Go back"],
+                    ),
+                    Ask::Plain(j) => (
+                        "Not encrypted",
+                        "",
+                        vec![
+                            format!("{} can only be reached without encryption. Nothing has been sent to it yet.", j.url),
+                            "If you go on, anyone on the same network, or between you and the server, could read your password and see what you listen to.".into(),
+                            "That's usually fine on your own Wi-Fi at home. It isn't over the internet or on public Wi-Fi.".into(),
+                        ],
+                        vec!["Connect anyway", "Go back"],
                     ),
                     Ask::Code(_, code) => ("Quick Connect", code.as_str(), vec!["In Jellyfin on your phone or computer, open your profile, choose Quick Connect, and enter this code.".into(), "This page moves on by itself.".into()], vec!["Cancel"]),
                     Ask::Wait(s) => ("Jellied Eel", s.as_str(), vec![], vec!["Cancel"]),

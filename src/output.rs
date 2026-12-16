@@ -140,11 +140,22 @@ pub fn stay_root() {
     }
 }
 
+/// More than are ever needed, even when skipping about quickly.
+const MOST: usize = 64;
+
 fn serve(from: RawFd) {
+    let running = Arc::new(());
     while let Some((which, input, line)) = receive(from) {
         let Some(h) = HELPERS.get(which as usize) else { continue };
+        if Arc::strong_count(&running) > MOST {
+            continue;
+        }
         let cmd = vec![here().join(h).display().to_string()];
-        std::thread::spawn(move || look_after(&cmd, input, line.into()));
+        let one = running.clone();
+        std::thread::spawn(move || {
+            look_after(&cmd, input, line.into());
+            drop(one);
+        });
     }
     // The app is gone, and with it the other end of every line. Let the helpers be ended.
     std::thread::sleep(TIDY + Duration::from_millis(500));

@@ -6,7 +6,7 @@ use std::io::{Read, Write};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::sync::mpsc::channel;
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use x11rb::connection::{Connection, RequestConnection};
 use x11rb::protocol::xproto::*;
 use x11rb::protocol::Event;
@@ -200,7 +200,9 @@ fn only_one() -> Option<std::fs::File> {
 fn line(s: &mut UnixStream) -> String {
     let _ = s.set_read_timeout(Some(Duration::from_secs(1)));
     let (mut v, mut b) = (vec![], [0]);
-    while v.len() < 4096 && matches!(s.read(&mut b), Ok(1)) && b[0] != b'\n' {
+    // Others are waiting, so nobody gets to send it a letter at a time.
+    let end = Instant::now() + Duration::from_secs(2);
+    while Instant::now() < end && v.len() < 4096 && matches!(s.read(&mut b), Ok(1)) && b[0] != b'\n' {
         v.push(b[0]);
     }
     String::from_utf8_lossy(&v).trim().to_string()
@@ -238,6 +240,8 @@ pub fn run(start: Start) -> Result<(), String> {
     let waiting = Arc::new(Mutex::new(None::<UnixStream>));
     let _ = std::fs::remove_file(SOCKET);
     if let Ok(l) = UnixListener::bind(SOCKET) {
+        // For this user and root, whatever the settings this was started with.
+        let _ = std::fs::set_permissions(SOCKET, std::os::unix::fs::PermissionsExt::from_mode(0o600));
         let (t, waiting) = (tx.clone(), waiting.clone());
         std::thread::spawn(move || {
             for mut s in l.incoming().flatten() {

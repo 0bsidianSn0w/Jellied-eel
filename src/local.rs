@@ -4,10 +4,10 @@ use crate::servers::{Chapter, Detail, Item, Kind, Track};
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
-use symphonia::core::formats::FormatOptions;
+use symphonia::core::formats::{probe::Hint, TrackType};
 use symphonia::core::io::MediaSourceStream;
-use symphonia::core::meta::{MetadataOptions, MetadataRevision, StandardTagKey};
-use symphonia::core::probe::Hint;
+use symphonia::core::meta::StandardTag;
+use symphonia::core::units::Timestamp;
 
 /// Stands in for a server's key.
 pub const HERE: &str = "here";
@@ -29,41 +29,42 @@ fn stem(p: &Path) -> String {
     p.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default()
 }
 
+/// A file so damaged that reading it goes wrong is listed by its name alone.
 fn look(p: &Path) -> Option<(Tags, Option<Vec<u8>>)> {
+    std::panic::catch_unwind(|| tags(p)).ok()?
+}
+
+fn tags(p: &Path) -> Option<(Tags, Option<Vec<u8>>)> {
     let mss = MediaSourceStream::new(Box::new(File::open(p).ok()?), Default::default());
     let mut hint = Hint::new();
     hint.with_extension(&ext(p));
-    let mut f = symphonia::default::get_probe().format(&hint, mss, &FormatOptions::default(), &MetadataOptions::default()).ok()?;
+    let mut f = symphonia::default::get_probe().probe(&hint, mss, Default::default(), Default::default()).ok()?;
     let mut t = Tags::default();
     let mut picture = None;
-    let mut read = |m: &MetadataRevision| {
-        for tag in m.tags() {
-            let v = || tag.value.to_string().trim().to_string();
-            match tag.std_key {
-                Some(StandardTagKey::TrackTitle) => t.title = v(),
-                Some(StandardTagKey::Album) => t.album = v(),
-                Some(StandardTagKey::AlbumArtist) => t.by = v(),
-                Some(StandardTagKey::Artist) if t.by.is_empty() => t.by = v(),
+    // Later ones are nearer the sound, and have the last word.
+    while let Some(m) = f.metadata().current() {
+        for tag in m.media.tags.iter().filter_map(|t| t.std.as_ref()) {
+            let v = |s: &str| s.trim().to_string();
+            match tag {
+                StandardTag::TrackTitle(s) => t.title = v(s),
+                StandardTag::Album(s) => t.album = v(s),
+                StandardTag::AlbumArtist(s) => t.by = v(s),
+                StandardTag::Artist(s) if t.by.is_empty() => t.by = v(s),
                 _ => {}
             }
         }
-        if let Some(p) = m.visuals().first() {
+        if let Some(p) = m.media.visuals.first() {
             picture = Some(p.data.to_vec());
         }
-    };
-    if let Some(m) = f.metadata.get().as_ref().and_then(|m| m.current()) {
-        read(m);
-    }
-    if let Some(m) = f.format.metadata().current() {
-        read(m);
-    }
-    let c = f.format.tracks().iter().find(|t| t.codec_params.sample_rate.is_some())?.codec_params.clone();
-    t.secs = match (c.n_frames, c.time_base, c.sample_rate) {
-        (Some(n), Some(tb), _) => {
-            let x = tb.calc_time(n);
-            x.seconds as f64 + x.frac
+        if f.metadata().pop().is_none() {
+            break;
         }
-        (Some(n), None, Some(r)) => n as f64 / r as f64,
+    }
+    let track = f.first_track(TrackType::Audio)?;
+    let rate = track.codec_params.as_ref().and_then(|p| p.audio()).and_then(|p| p.sample_rate);
+    t.secs = match (track.duration, track.time_base, track.num_frames, rate) {
+        (Some(d), Some(tb), ..) => Timestamp::try_from(d.get()).map_or(0.0, |n| tb.calc_time_saturating(n).as_secs_f64()),
+        (.., Some(n), Some(r)) if r > 0 => n as f64 / r as f64,
         _ => 0.0,
     };
     Some((t, picture))
@@ -188,7 +189,7 @@ fn chapters(mut f: File) -> Option<Vec<Chapter>> {
     let mut want = ["moov", "udta", "chpl"].into_iter();
     let mut name = want.next()?;
     loop {
-        if at + 8 > end {
+        if end.saturating_sub(at) < 8 {
             return None;
         }
         f.seek(SeekFrom::Start(at)).ok()?;
@@ -201,7 +202,7 @@ fn chapters(mut f: File) -> Option<Vec<Chapter>> {
         } else if size == 0 {
             size = end - at;
         }
-        if size < head || at + size > end {
+        if size < head || size > end - at {
             return None;
         }
         if &h[4..8] != name.as_bytes() {

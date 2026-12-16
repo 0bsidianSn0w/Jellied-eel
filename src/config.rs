@@ -81,6 +81,8 @@ impl Config {
         let tmp = self.file.with_extension("tmp");
         let body = serde_json::to_vec(self).map_err(|e| e.to_string())?;
         let go = || {
+            // One left by a crash might be readable by others.
+            let _ = std::fs::remove_file(&tmp);
             let mut f = std::fs::OpenOptions::new().create(true).write(true).truncate(true).mode(0o600).open(&tmp)?;
             f.write_all(&body)?;
             f.sync_data()?;

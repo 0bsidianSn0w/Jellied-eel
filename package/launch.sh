@@ -9,28 +9,32 @@
 #
 # It ends when Jellied Eel does. If it ended sooner, the Kindle would put its home screen in front.
 #
-# Started as root, Jellied Eel carries on as the Kindle's ordinary user, "framework".
+# Started as root, Jellied Eel carries on as the Kindle's ordinary user, "framework", and leaves
+# only its sound helper as root. So the copy stays root's, where "framework" can't change it.
+umask 022
 from=$(cd "$(dirname "$0")" && pwd)
-cd /
-user=framework
-[ "$(id -u)" = 0 ] && id $user >/dev/null 2>&1 || user=
+cd / || exit 1
 for to in /var/tmp/jellied-eel /tmp/jellied-eel; do
-    if [ "$(cat "$to/BUILD" 2>/dev/null)" != "$(cat "$from/BUILD")" ]; then
-        [ -x "$to/jellied-eel" ] && "$to/jellied-eel" stop
-        rm -rf "$to"
-        mkdir -p "$to" && cp "$from"/bin/* "$to/" && chmod 755 "$to" "$to"/* && cp "$from/BUILD" "$to/" || { rm -rf "$to"; continue; }
+    # One that is a link, or that somebody else owns, could be anything.
+    if { [ "$(id -u)" = 0 ] && [ ! -O "$to" ]; } || [ -L "$to" ] ||
+        [ "$(cat "$to/BUILD" 2>/dev/null)" != "$(cat "$from/BUILD")" ]; then
+        rm -rf "$to" 2>/dev/null
+        mkdir "$to" 2>/dev/null && cp "$from"/bin/* "$to/" && chmod 755 "$to"/* && cp "$from/BUILD" "$to/" || {
+            rm -rf "$to" 2>/dev/null
+            continue
+        }
+        "$to/jellied-eel" stop
         sh "$from/koreader.sh" add
     fi
     "$to/jellied-eel" version >/dev/null 2>&1 || { rm -rf "$to"; continue; }
-    : >"$to/log"
-    # So that it can be replaced next time, whoever starts it.
-    [ -n "$user" ] && chown -R $user "$to"
+    log=$to/log
+    (: >"$log") 2>/dev/null || log=/dev/null
     # Nothing waits for this one, and this script may be holding on to things of KOReader's.
-    [ "$1" = background ] && exec "$to/jellied-eel" background </dev/null >"$to/log" 2>&1
+    [ "$1" = background ] && exec "$to/jellied-eel" background </dev/null >"$log" 2>&1
     if command -v setsid >/dev/null 2>&1; then
-        setsid "$to/jellied-eel" "$@" </dev/null >"$to/log" 2>&1 &
+        setsid "$to/jellied-eel" "$@" </dev/null >"$log" 2>&1 &
     else
-        nohup "$to/jellied-eel" "$@" </dev/null >"$to/log" 2>&1 &
+        nohup "$to/jellied-eel" "$@" </dev/null >"$log" 2>&1 &
     fi
     wait $!
     exit $?

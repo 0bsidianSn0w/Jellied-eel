@@ -58,7 +58,7 @@ pub fn let_go_of_everything() {
 /// Firmware without that user, or where it can't write to the USB drive, carries on as it is.
 /// This has to come before any threads are started.
 pub fn step_down() {
-    use std::os::unix::fs::chown;
+    use std::os::unix::fs::lchown;
     // SAFETY: plain calls with valid strings; nothing else is running yet, so the record
     // getpwnam returns can't change underneath.
     unsafe {
@@ -87,15 +87,17 @@ pub fn step_down() {
         let _ = std::fs::create_dir_all(DATA);
         let inside = std::fs::read_dir(DATA).into_iter().flatten().flatten().map(|e| e.path());
         for f in inside.chain([DATA.into(), LOCK.into()]) {
-            if std::fs::symlink_metadata(&f).is_ok_and(|m| !m.file_type().is_symlink()) {
-                let _ = chown(&f, Some(uid), Some(gid));
-            }
+            // Of a link, only the link: anyone can put one in /tmp, leading anywhere.
+            let _ = lchown(&f, Some(uid), Some(gid));
         }
         crate::output::stay_root();
         if libc::initgroups(name.as_ptr(), gid as _) != 0 || libc::setgid(gid) != 0 || libc::setuid(uid) != 0 {
             eprintln!("jellied-eel: couldn't stop being root");
             std::process::exit(1);
         }
+        // Nor may anything it runs become root again, as the jailbreak's `su` would let it.
+        #[cfg(target_os = "linux")]
+        libc::prctl(libc::PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0);
     }
 }
 

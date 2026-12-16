@@ -47,6 +47,11 @@ local function ask(command)
     return nil
 end
 
+-- Plays a book by its id, which becomes part of a command, so it may only be what ids are made of.
+local function play(id)
+    if type(id) == "string" and id:match("^%x+$") then return ctl("play " .. id) end
+end
+
 local function say(text, timeout)
     UIManager:show(InfoMessage:new{ text = text, timeout = timeout or 4 })
 end
@@ -168,7 +173,7 @@ function JelliedEel:send(command)
         if answer == "nothing is playing" then
             local books = ask("books")
             if books and books[1] then
-                ctl("play " .. books[1].id)
+                play(books[1].id)
                 self:passOnMessages()
             else
                 say(_("Nothing is playing."))
@@ -210,7 +215,7 @@ function JelliedEel:books()
         table.insert(items, {
             text = book.by and book.by ~= "" and (book.title .. " · " .. book.by) or book.title,
             callback = function()
-                ctl("play " .. book.id)
+                play(book.id)
                 self:passOnMessages()
             end,
         })

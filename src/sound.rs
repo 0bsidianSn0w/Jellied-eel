@@ -2,20 +2,21 @@
 //! Everything after the decoder is 44.1 kHz stereo, which is all a Kindle will play.
 
 use std::io::ErrorKind;
-use symphonia::core::audio::SampleBuffer;
-use symphonia::core::codecs::{DecoderOptions, CODEC_TYPE_NULL};
+use symphonia::core::codecs::audio::{AudioDecoder, AudioDecoderOptions};
 use symphonia::core::errors::Error;
-use symphonia::core::formats::{FormatOptions, FormatReader, SeekMode, SeekTo};
+use symphonia::core::formats::probe::Hint;
+use symphonia::core::formats::{FormatReader, SeekMode, SeekTo};
 use symphonia::core::io::{MediaSource, MediaSourceStream};
-use symphonia::core::meta::MetadataOptions;
-use symphonia::core::probe::Hint;
+use symphonia::core::units::{Time, Timestamp};
 
 pub const RATE: u32 = 44_100;
+/// Anything outside this is a damaged file, and making 44.1 kHz of it could fill the memory.
+const RATES: std::ops::RangeInclusive<u32> = 4_000..=384_000;
 pub type Frame = [f32; 2];
 
 pub struct Decoder {
     format: Box<dyn FormatReader>,
-    dec: Box<dyn symphonia::core::codecs::Decoder>,
+    dec: Box<dyn AudioDecoder>,
     track: u32,
     rate: u32,
     skip: u64,
@@ -30,33 +31,31 @@ impl Decoder {
         let mss = MediaSourceStream::new(src, Default::default());
         let mut hint = Hint::new();
         hint.with_extension(ext);
-        let opts = FormatOptions { enable_gapless: true, ..Default::default() };
-        let p = symphonia::default::get_probe().format(&hint, mss, &opts, &MetadataOptions::default()).map_err(say)?;
-        let format = p.format;
+        let format = symphonia::default::get_probe().probe(&hint, mss, Default::default(), Default::default()).map_err(say)?;
         // Books often carry their cover as a second track.
         let (track, rate, dec) = format
             .tracks()
             .iter()
-            .filter(|t| t.codec_params.codec != CODEC_TYPE_NULL)
             .find_map(|t| {
-                let d = symphonia::default::get_codecs().make(&t.codec_params, &DecoderOptions::default()).ok()?;
-                Some((t.id, t.codec_params.sample_rate?, d))
+                let p = t.codec_params.as_ref()?.audio()?;
+                let d = symphonia::default::get_codecs().make_audio_decoder(p, &AudioDecoderOptions::default()).ok()?;
+                Some((t.id, p.sample_rate.filter(|r| RATES.contains(r))?, d))
             })
             .ok_or(UNKNOWN)?;
         Ok(Decoder { format, dec, track, rate, skip: 0, res: Resample::new(rate) })
     }
 
     pub fn seek(&mut self, secs: f64) -> Result<(), String> {
-        let to = SeekTo::Time { time: secs.max(0.0).into(), track_id: Some(self.track) };
+        let time = Time::try_from_secs_f64(secs.max(0.0)).ok_or("That's past the end.")?;
+        let to = SeekTo::Time { time, track_id: Some(self.track) };
         // Coarse: the exact way reads an MP3 from the beginning, over Wi-Fi.
         let got = self.format.seek(SeekMode::Coarse, to).map_err(say)?;
         self.dec.reset();
         self.res = Resample::new(self.rate);
-        let tb = self.format.tracks().iter().find(|t| t.id == self.track).and_then(|t| t.codec_params.time_base);
-        let early = got.required_ts.saturating_sub(got.actual_ts);
+        let tb = self.format.tracks().iter().find(|t| t.id == self.track).and_then(|t| t.time_base);
+        let early = got.required_ts.get().saturating_sub(got.actual_ts.get()).max(0);
         self.skip = tb.map_or(0, |tb| {
-            let t = tb.calc_time(early);
-            ((t.seconds as f64 + t.frac) * self.rate as f64) as u64
+            (tb.calc_time_saturating(Timestamp::new(early)).as_secs_f64() * self.rate as f64) as u64
         });
         Ok(())
     }
@@ -66,11 +65,12 @@ impl Decoder {
         let mut broken = 0;
         loop {
             let packet = match self.format.next_packet() {
-                Ok(p) => p,
+                Ok(Some(p)) => p,
+                Ok(None) => return Ok(None),
                 Err(Error::IoError(e)) if e.kind() == ErrorKind::UnexpectedEof => return Ok(None),
                 Err(e) => return Err(say(e)),
             };
-            if packet.track_id() != self.track {
+            if packet.track_id != self.track {
                 continue;
             }
             let buf = match self.dec.decode(&packet) {
@@ -83,17 +83,18 @@ impl Decoder {
                 Err(Error::DecodeError(_)) => return Err("This file is damaged.".into()),
                 Err(e) => return Err(say(e)),
             };
-            let spec = *buf.spec();
+            let (rate, ch) = (buf.spec().rate(), buf.spec().channels().count().max(1));
             // Some AAC files only say their real rate once decoding has begun.
-            if spec.rate != self.rate {
-                self.rate = spec.rate;
-                self.res = Resample::new(spec.rate);
+            if !RATES.contains(&rate) {
+                return Err(UNKNOWN.into());
             }
-            let ch = spec.channels.count().max(1);
-            let mut s = SampleBuffer::<f32>::new(buf.capacity() as u64, spec);
-            s.copy_interleaved_ref(buf);
+            if rate != self.rate {
+                self.rate = rate;
+                self.res = Resample::new(rate);
+            }
+            let mut s: Vec<f32> = Vec::new();
+            buf.copy_to_vec_interleaved(&mut s);
             let mut out: Vec<Frame> = s
-                .samples()
                 .chunks_exact(ch)
                 .map(|c| match ch {
                     1 => [c[0], c[0]],

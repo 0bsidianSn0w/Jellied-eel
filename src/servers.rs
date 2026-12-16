@@ -87,7 +87,7 @@ pub struct Detail {
 
 impl Detail {
     pub fn size(&self) -> u64 {
-        self.tracks.iter().map(|t| t.size).sum()
+        self.tracks.iter().fold(0, |n, t| n.saturating_add(t.size))
     }
 
     /// The track playing at a point in the whole, and how far into it that is.
@@ -103,6 +103,8 @@ pub struct Server {
 }
 
 const TICKS: f64 = 10_000_000.0;
+/// Of 500 albums each.
+const MOST_PAGES: usize = 200;
 
 fn s(v: &Value, k: &str) -> String {
     match &v[k] {
@@ -113,14 +115,30 @@ fn s(v: &Value, k: &str) -> String {
 }
 
 fn n(v: &Value, k: &str) -> f64 {
-    v[k].as_f64().unwrap_or(0.0)
+    // Never below nothing, nor so much that sums and clocks go wrong.
+    v[k].as_f64().map_or(0.0, |x| x.clamp(0.0, 1e15))
 }
 
 fn list(v: &Value) -> &[Value] {
     v.as_array().map_or(&[], |a| a)
 }
 
-/// Accepts "music.example.com", "http://10.0.0.5:8096/" and so on.
+/// What has been filled in to add a server. No `Debug`: it holds a password.
+#[derive(Clone, PartialEq)]
+pub struct Join {
+    pub brand: Brand,
+    pub url: String,
+    pub user: String,
+    pub password: String,
+    pub pin: String,
+    /// Using Jellyfin's short code in place of a password.
+    pub quick: bool,
+    /// The user was told that the connection isn't encrypted, and went on.
+    pub plain: bool,
+}
+
+/// Accepts "music.example.com", "http://10.0.0.5:8096/" and so on, and gives the addresses to
+/// try, the encrypted one first.
 pub fn tidy_url(u: &str) -> Vec<String> {
     let u = u.trim().trim_end_matches('/');
     if u.starts_with("http://") || u.starts_with("https://") {
@@ -128,6 +146,16 @@ pub fn tidy_url(u: &str) -> Vec<String> {
     } else {
         vec![format!("https://{u}"), format!("http://{u}")]
     }
+}
+
+/// Says no to an unencrypted address until the user has agreed to it. Nothing about them is sent
+/// to find out that there is something there to ask about.
+fn may_use(net: &Net, url: &str, agreed: bool) -> Res<()> {
+    if agreed || !url.starts_with("http://") {
+        return Ok(());
+    }
+    net.reach(url)?;
+    Err(PLAIN.into())
 }
 
 /// Descriptions arrive as HTML from some servers.
@@ -184,10 +212,13 @@ impl Server {
 
     fn req(&self, path: &str) -> Req {
         let a = &self.acc;
+        // Paths can come from the server or from the USB drive. Without this, one like
+        // "@example.com" would become part of the host's name and take the sign-in elsewhere.
+        let slash = if a.brand == Brand::Subsonic || path.starts_with('/') { "" } else { "/" };
         match a.brand {
-            Brand::Jellyfin => Req { url: format!("{}{path}", a.url), headers: vec![Self::jelly_auth(&a.key, &a.token)] },
+            Brand::Jellyfin => Req { url: format!("{}{slash}{path}", a.url), headers: vec![Self::jelly_auth(&a.key, &a.token)] },
             Brand::Audiobookshelf => {
-                Req { url: format!("{}{path}", a.url), headers: vec![("Authorization".into(), format!("Bearer {}", a.token))] }
+                Req { url: format!("{}{slash}{path}", a.url), headers: vec![("Authorization".into(), format!("Bearer {}", a.token))] }
             }
             Brand::Subsonic => {
                 let sep = if path.contains('?') { '&' } else { '?' };
@@ -215,22 +246,24 @@ impl Server {
     // ---- signing in ----
 
     /// `salt` must be fresh and random.
-    pub fn sign_in(brand: Brand, url: &str, user: &str, password: &str, key: &str, salt: &str, trust: &Trust) -> Res<Account> {
+    pub fn sign_in(j: &Join, key: &str, salt: &str, trust: &Trust) -> Res<Account> {
+        let Join { brand, user, password, .. } = j;
         let net = Net::new(trust);
         let mut last = String::new();
-        for url in tidy_url(url) {
+        for url in tidy_url(&j.url) {
             let mut a = Account {
                 key: key.into(),
-                brand,
+                brand: *brand,
                 name: String::new(),
                 url: url.clone(),
-                user: user.into(),
+                user: user.clone(),
                 user_id: String::new(),
                 token: String::new(),
                 extra: String::new(),
                 pin: trust.pin.clone(),
             };
             let tried: Res<()> = (|| {
+                may_use(&net, &url, j.plain)?;
                 match brand {
                     Brand::Jellyfin => {
                         let r = Req { url: format!("{url}/Users/AuthenticateByName"), headers: vec![Self::jelly_auth(key, "")] };
@@ -264,7 +297,7 @@ impl Server {
                 }
                 Err(e) if e == SIGNED_OUT => return Err("That name or password isn't right.".into()),
                 // Trying again without encryption would give the password away.
-                Err(e) if e == UNTRUSTED => return Err(e),
+                Err(e) if e == UNTRUSTED || e == PLAIN => return Err(e),
                 Err(e) => last = e,
             }
         }
@@ -279,15 +312,16 @@ impl Server {
     }
 
     /// Jellyfin's sign-in with a short code, which spares typing on e-ink.
-    pub fn quick_start(url: &str, key: &str, trust: &Trust) -> Res<(String, QuickConnect)> {
+    pub fn quick_start(j: &Join, key: &str, trust: &Trust) -> Res<(String, QuickConnect)> {
+        let net = Net::new(trust);
         let mut last = String::new();
-        for url in tidy_url(url) {
+        for url in tidy_url(&j.url) {
             let r = Req { url: format!("{url}/QuickConnect/Initiate"), headers: vec![Self::jelly_auth(key, "")] };
-            match Net::new(trust).send("POST", &r, &json!({})) {
+            match may_use(&net, &url, j.plain).and_then(|_| net.send("POST", &r, &json!({}))) {
                 Ok(v) if v["Code"].is_string() => return Ok((url, QuickConnect { code: s(&v, "Code"), secret: s(&v, "Secret") })),
                 Ok(_) => last = "That address isn't a Jellyfin server.".into(),
                 Err(e) if e == SIGNED_OUT => return Err("Quick Connect is turned off on that server.".into()),
-                Err(e) if e == UNTRUSTED => return Err(e),
+                Err(e) if e == UNTRUSTED || e == PLAIN => return Err(e),
                 Err(e) => last = e,
             }
         }
@@ -346,7 +380,7 @@ impl Server {
         match (self.acc.brand, kind) {
             (Brand::Subsonic, Kind::Book) | (Brand::Audiobookshelf, Kind::Album) => {}
             (Brand::Jellyfin, Kind::Album) => {
-                let v = self.get(&format!("/Items?userId={}&IncludeItemTypes=MusicAlbum&Recursive=true&SortBy=DateCreated&SortOrder=Descending&EnableImages=false", self.acc.user_id))?;
+                let v = self.get(&format!("/Items?userId={}&IncludeItemTypes=MusicAlbum&Recursive=true&SortBy=DateCreated&SortOrder=Descending&EnableImages=false", esc(&self.acc.user_id)))?;
                 for i in list(&v["Items"]) {
                     out.push(Item {
                         server: key.clone(),
@@ -362,7 +396,7 @@ impl Server {
                 }
             }
             (Brand::Jellyfin, Kind::Book) => {
-                let v = self.get(&format!("/Items?userId={}&IncludeItemTypes=AudioBook&Recursive=true&SortBy=DateCreated&SortOrder=Descending&Fields=ParentId,MediaSources", self.acc.user_id))?;
+                let v = self.get(&format!("/Items?userId={}&IncludeItemTypes=AudioBook&Recursive=true&SortBy=DateCreated&SortOrder=Descending&Fields=ParentId,MediaSources", esc(&self.acc.user_id)))?;
                 // A book in many files is many AudioBooks to Jellyfin; those in one folder
                 // that share an album name belong together.
                 let mut seen: HashMap<String, usize> = HashMap::new();
@@ -381,7 +415,7 @@ impl Server {
                         if let Some(&at) = seen.get(&g) {
                             let b: &mut Item = &mut out[at];
                             b.secs += secs;
-                            b.size += size;
+                            b.size = b.size.saturating_add(size);
                             continue;
                         }
                         seen.insert(g.clone(), out.len());
@@ -408,7 +442,7 @@ impl Server {
                     .collect();
                 let libs = self.get("/api/libraries")?;
                 for l in list(&libs["libraries"]).iter().filter(|l| l["mediaType"] == "book") {
-                    let v = self.get(&format!("/api/libraries/{}/items?limit=0&minified=1&sort=addedAt&desc=1", s(l, "id")))?;
+                    let v = self.get(&format!("/api/libraries/{}/items?limit=0&minified=1&sort=addedAt&desc=1", esc(&s(l, "id"))))?;
                     for i in list(&v["results"]) {
                         let m = &i["media"];
                         // Ebooks live in the same libraries.
@@ -430,9 +464,13 @@ impl Server {
                     }
                 }
             }
-            (Brand::Subsonic, Kind::Album) => loop {
+            (Brand::Subsonic, Kind::Album) => for _ in 0..MOST_PAGES {
                 let v = self.get(&format!("getAlbumList2.view?type=newest&size=500&offset={}", out.len()))?;
                 let page = list(&v["albumList2"]["album"]);
+                // A server that ignores where to start would send the same page for ever.
+                if page.first().is_some_and(|a| out.iter().any(|i| i.id == s(a, "id"))) {
+                    break;
+                }
                 for a in page {
                     out.push(Item {
                         server: key.clone(),
@@ -459,17 +497,17 @@ impl Server {
         let mut reached: Option<(usize, f64)> = None;
         match self.acc.brand {
             Brand::Jellyfin => {
-                let u = &self.acc.user_id;
+                let u = &esc(&self.acc.user_id);
                 let fields = "Fields=MediaSources,Overview,Chapters";
                 let rows: Vec<Value> = if let Some(g) = item.id.strip_prefix("folder:") {
                     let (parent, album) = g.split_once('/').unwrap_or((g, ""));
-                    let v = self.get(&format!("/Items?userId={u}&ParentId={parent}&IncludeItemTypes=AudioBook&SortBy=ParentIndexNumber,IndexNumber,SortName&{fields}"))?;
+                    let v = self.get(&format!("/Items?userId={u}&ParentId={}&IncludeItemTypes=AudioBook&SortBy=ParentIndexNumber,IndexNumber,SortName&{fields}", esc(parent)))?;
                     list(&v["Items"]).iter().filter(|i| s(i, "Album") == album).cloned().collect()
                 } else if item.kind == Kind::Album {
-                    let v = self.get(&format!("/Items?userId={u}&ParentId={}&IncludeItemTypes=Audio&SortBy=ParentIndexNumber,IndexNumber,SortName&{fields}", item.id))?;
+                    let v = self.get(&format!("/Items?userId={u}&ParentId={}&IncludeItemTypes=Audio&SortBy=ParentIndexNumber,IndexNumber,SortName&{fields}", esc(&item.id)))?;
                     list(&v["Items"]).to_vec()
                 } else {
-                    vec![self.get(&format!("/Items/{}?userId={u}&{fields}", item.id))?]
+                    vec![self.get(&format!("/Items/{}?userId={u}&{fields}", esc(&item.id)))?]
                 };
                 // Of a book in many files, the last one begun says where the listener is.
                 for (n_, i) in rows.iter().enumerate().filter(|_| item.kind == Kind::Book) {
@@ -501,7 +539,7 @@ impl Server {
                 }
             }
             Brand::Audiobookshelf => {
-                let v = self.get(&format!("/api/items/{}?expanded=1", item.id))?;
+                let v = self.get(&format!("/api/items/{}?expanded=1", esc(&item.id)))?;
                 let m = &v["media"];
                 d.about = plain(&s(&m["metadata"], "description"));
                 for t in list(&m["tracks"]) {
@@ -558,7 +596,7 @@ impl Server {
     /// The file as it is on the server.
     pub fn file(&self, t: &Track) -> Req {
         match self.acc.brand {
-            Brand::Jellyfin => self.req(&format!("/Audio/{}/stream?static=true", t.id)),
+            Brand::Jellyfin => self.req(&format!("/Audio/{}/stream?static=true", esc(&t.id))),
             Brand::Audiobookshelf => self.req(&t.id),
             Brand::Subsonic => self.req(&format!("stream.view?id={}&format=raw", esc(&t.id))),
         }
@@ -567,7 +605,7 @@ impl Server {
     /// The file turned into MP3 by the server, for formats the Kindle can't decode.
     pub fn as_mp3(&self, t: &Track, from: f64) -> Option<Req> {
         match self.acc.brand {
-            Brand::Jellyfin => Some(self.req(&format!("/Audio/{}/stream.mp3?audioCodec=mp3&audioBitRate=192000&audioChannels=2&startTimeTicks={}", t.id, (from * TICKS) as i64))),
+            Brand::Jellyfin => Some(self.req(&format!("/Audio/{}/stream.mp3?audioCodec=mp3&audioBitRate=192000&audioChannels=2&startTimeTicks={}", esc(&t.id), (from * TICKS) as i64))),
             Brand::Subsonic => Some(self.req(&format!("stream.view?id={}&format=mp3&maxBitRate=192&timeOffset={}", esc(&t.id), from as u64))),
             Brand::Audiobookshelf => None,
         }
@@ -577,9 +615,9 @@ impl Server {
         let r = match self.acc.brand {
             Brand::Jellyfin => {
                 let id = if item.id.starts_with("folder:") { track.map_or("", |t| &t.id) } else { &item.id };
-                self.req(&format!("/Items/{id}/Images/Primary?maxWidth={side}&quality=85&format=Jpg"))
+                self.req(&format!("/Items/{}/Images/Primary?maxWidth={side}&quality=85&format=Jpg", esc(id)))
             }
-            Brand::Audiobookshelf => self.req(&format!("/api/items/{}/cover?width={side}&format=jpeg", item.id)),
+            Brand::Audiobookshelf => self.req(&format!("/api/items/{}/cover?width={side}&format=jpeg", esc(&item.id))),
             Brand::Subsonic => self.req(&format!("getCoverArt.view?id={}&size={side}", esc(&item.id))),
         };
         self.net.bytes(&r, 8 << 20)
@@ -603,7 +641,7 @@ impl Server {
             Brand::Audiobookshelf => {
                 let done = item.secs > 0.0 && at >= item.secs - 5.0;
                 let body = json!({"currentTime": at, "duration": item.secs, "progress": if item.secs > 0.0 { at / item.secs } else { 0.0 }, "isFinished": done});
-                self.net.send("PATCH", &self.req(&format!("/api/me/progress/{}", item.id)), &body)?;
+                self.net.send("PATCH", &self.req(&format!("/api/me/progress/{}", esc(&item.id))), &body)?;
             }
             Brand::Subsonic => {
                 // Counted as played at the halfway point; "now playing" at the start.

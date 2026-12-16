@@ -4,6 +4,7 @@ use crate::output::{Cut, Sink};
 use crate::servers::{Detail, Item, Report};
 use crate::sound::*;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -188,7 +189,10 @@ impl Run {
                 Ok(c) => self.command(c),
                 Err(true) => return,
                 Err(false) if playing => {
-                    if let Err(e) = self.step() {
+                    // A file can be damaged in ways its decoder doesn't expect. That must end the
+                    // file, not the player.
+                    let done = catch_unwind(AssertUnwindSafe(|| self.step()));
+                    if let Err(e) = done.unwrap_or_else(|_| Err("This file is damaged.".into())) {
                         // Interrupted on purpose: the next command says what to do.
                         self.dec = None;
                         if self.poke.load(Ordering::SeqCst) {

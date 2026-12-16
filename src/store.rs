@@ -117,7 +117,7 @@ impl Store {
             } else {
                 let part = fs::metadata(part_of(&f)).map_or(0, |m| m.len());
                 have += part;
-                left += t.size.saturating_sub(part);
+                left = t.size.saturating_sub(part).saturating_add(left);
             }
         }
         (have, left)
@@ -131,7 +131,7 @@ impl Store {
             let (have, left) = self.progress(k);
             ours += have;
             if !k.done && k.trouble.is_none() {
-                queued += left;
+                queued = left.saturating_add(queued);
             }
         }
         Ok(Space { total, free, ours, reserve, queued })
@@ -325,7 +325,7 @@ impl Store {
             if since >= STEP {
                 since = 0;
                 flush(&out)?;
-                if self.headroom()? < (STEP).max(total.saturating_sub(at)).min(STEP) {
+                if self.headroom()? < STEP {
                     return Err(FULL.into());
                 }
             }

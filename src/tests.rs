@@ -12,6 +12,8 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
+mod security;
+
 pub struct Asked {
     pub method: String,
     pub path: String,
@@ -96,6 +98,11 @@ pub fn fake(f: impl Fn(&Asked) -> Answer + Send + Sync + 'static) -> Fake {
         }
     });
     Fake { url, log }
+}
+
+/// Someone adding a server who has agreed to an unencrypted connection.
+fn joins(brand: Brand, url: &str, password: &str) -> Join {
+    Join { brand, url: url.into(), user: "me".into(), password: password.into(), pin: String::new(), quick: false, plain: true }
 }
 
 fn scratch(name: &str) -> PathBuf {
@@ -299,10 +306,10 @@ fn jellyfin() {
         }
         Answer::Status(404)
     });
-    let sign = |pw: &str| Server::sign_in(Brand::Jellyfin, &f.url, "me", pw, "k", "", &Trust::default());
+    let sign = |pw: &str| Server::sign_in(&joins(Brand::Jellyfin, &f.url, pw), "k", "", &Trust::default());
     assert_eq!(sign("wrong").unwrap_err(), "That name or password isn't right.");
     let s = Server::new(sign("right").unwrap(), &Trust::default());
-    let (url, q) = Server::quick_start(&f.url, "k", &Trust::default()).unwrap();
+    let (url, q) = Server::quick_start(&joins(Brand::Jellyfin, &f.url, ""), "k", &Trust::default()).unwrap();
     assert_eq!(q.code, "123456");
     assert_eq!(Server::quick_poll(&url, "k", &q, &Trust::default()).unwrap().unwrap().token, "qtok");
 
@@ -351,7 +358,7 @@ fn audiobookshelf() {
         }
         Answer::Status(404)
     });
-    let mut s = Server::new(Server::sign_in(Brand::Audiobookshelf, &f.url, "me", "pw", "k", "", &Trust::default()).unwrap(), &Trust::default());
+    let mut s = Server::new(Server::sign_in(&joins(Brand::Audiobookshelf, &f.url, "pw"), "k", "", &Trust::default()).unwrap(), &Trust::default());
     assert_eq!(s.items(Kind::Book).unwrap_err(), SIGNED_OUT, "the token has run out");
     s.refresh().unwrap();
     assert_eq!(s.acc.extra, "r2");
@@ -390,7 +397,7 @@ fn subsonic() {
         }
         ok(json!({}))
     });
-    let sign = |pw: &str| Server::sign_in(Brand::Subsonic, &f.url, "me", pw, "k", "c19b2d", &Trust::default());
+    let sign = |pw: &str| Server::sign_in(&joins(Brand::Subsonic, &f.url, pw), "k", "c19b2d", &Trust::default());
     assert_eq!(sign("wrong").unwrap_err(), "That name or password isn't right.");
     let acc = sign("sesame").unwrap();
     assert!(!serde_json::to_string(&acc).unwrap().contains("sesame"), "the password is never kept");
@@ -404,10 +411,10 @@ fn subsonic() {
 
 #[test]
 fn says_what_went_wrong() {
-    let e = Server::sign_in(Brand::Jellyfin, "http://127.0.0.1:1", "a", "b", "k", "", &Trust::default()).unwrap_err();
+    let e = Server::sign_in(&joins(Brand::Jellyfin, "http://127.0.0.1:1", "b"), "k", "", &Trust::default()).unwrap_err();
     assert_eq!(e, "Can't reach the server.");
     let f = fake(|_| Answer::File(b"<html>hello</html>".to_vec()));
-    let e = Server::sign_in(Brand::Subsonic, &f.url, "a", "b", "k", "s", &Trust::default()).unwrap_err();
+    let e = Server::sign_in(&joins(Brand::Subsonic, &f.url, "b"), "k", "s", &Trust::default()).unwrap_err();
     assert_eq!(e, "That address didn't answer like a media server.");
     assert_eq!(tidy_url(" music.home/ "), ["https://music.home", "http://music.home"]);
 }
@@ -458,7 +465,7 @@ fn certificates() {
     openssl(&d, "req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -keyout ca.key -out ca.pem -days 30 -subj /CN=Home");
     openssl(&d, "req -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -keyout leaf.key -out leaf.csr -subj /CN=localhost -addext subjectAltName=DNS:localhost");
     openssl(&d, "x509 -req -in leaf.csr -CA ca.pem -CAkey ca.key -days 30 -copy_extensions copy -out leaf.pem");
-    let sign = |url: &str, t: &Trust| Server::sign_in(Brand::Subsonic, url, "me", "pw", "k", "s", t);
+    let sign = |url: &str, t: &Trust| Server::sign_in(&joins(Brand::Subsonic, url, "pw"), "k", "s", t);
 
     let (own, own_heard) = secure(&d, "self.pem", "self.key");
     let (signed, _) = secure(&d, "leaf.pem", "leaf.key");
@@ -970,6 +977,11 @@ fn a_book_from_sign_in_to_exit() {
     h.tap(Tap::Done);
     h.write("pass");
     h.tap(Tap::Done);
+    // It asks before anything is sent, and only once.
+    h.until("it asks about encryption", |h| h.find(&Tap::Button(1)).is_some());
+    h.shot("2b-plain");
+    assert!(f.log.lock().unwrap().iter().all(|(_, p, b)| p == "/" && b.is_empty()), "nothing was sent yet");
+    h.tap(Tap::Button(0));
     h.until("it says the password is wrong", |h| h.find(&Tap::Dismiss).is_some());
     h.tap(Tap::Dismiss);
     for _ in 0..3 {
@@ -1109,6 +1121,7 @@ fn books_on_the_home_screen_and_control_from_outside() {
     h.tap(Tap::Done);
     h.write("p@ss");
     h.tap(Tap::Done);
+    h.tap(Tap::Button(0));
     h.until("signed in", |h| h.find(&Tap::Dismiss).is_some());
     h.tap(Tap::Tab(2));
     h.until("the book is listed", |h| h.find(&Tap::Row(0)).is_some());
@@ -1222,6 +1235,7 @@ fn a_server_written_into_a_file() {
     let note = dir.join("media/add-server.txt");
     std::fs::write(&note, format!("Type = audiobookshelf\r\naddress={}\r\nuser = Me\r\npassword = p@ss\r\n", f.url)).unwrap();
     let mut h = Hand::new(&dir, disk(&dir.join("media"), 2_000 * MB, Arc::default()));
+    h.tap(Tap::Button(0));
     h.tap(Tap::Dismiss);
     h.until("the book is there", |h| h.find(&Tap::Item(100)).is_some());
     assert!(!note.exists(), "a password isn't left lying about");
