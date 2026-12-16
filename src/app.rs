@@ -50,7 +50,8 @@ pub enum Msg {
     /// A question or command from outside, and where the answer goes.
     Control(String, Sender<String>),
     /// What is on the Kindle's home screen, what its owner took off it, and any trouble.
-    Shelved(BTreeSet<(String, String)>, Vec<String>, Option<String>),
+    /// The first is how many lists it dealt with.
+    Shelved(usize, BTreeSet<(String, String)>, Vec<String>, Option<String>),
     Quit,
     Tick,
     Player(Event),
@@ -156,9 +157,13 @@ pub struct App {
     wanted: Option<(String, Instant)>,
     /// Play this one as soon as its details are here.
     auto: Option<String>,
-    shelf: Option<Sender<Vec<Item>>>,
-    /// The keys last sent to `shelf`.
-    shelf_has: Option<Vec<String>>,
+    shelf: Option<Sender<Vec<(Item, u8)>>>,
+    /// The keys and percentages last sent to `shelf`.
+    shelf_has: Option<Vec<(String, u8)>>,
+    /// Lists sent to `shelf` that it hasn't dealt with.
+    shelving: usize,
+    /// Heard to the end since this was started.
+    finished: HashSet<String>,
     pub hidden: bool,
     /// Leaving goes back to KOReader, not to the Kindle's home screen.
     pub guest: bool,
@@ -222,7 +227,8 @@ impl App {
         let shelf = kindle.documents.clone().map(|docs| {
             let (stx, srx) = channel();
             let (c, h, made, t) = (kindle.media.join(".covers"), hub.clone(), conf.on_home.clone(), tx.clone());
-            std::thread::spawn(move || crate::shelf::keeper(docs, c, h, made, srx, t));
+            let ccat = kindle.ccat.clone();
+            std::thread::spawn(move || crate::shelf::keeper(docs, c, ccat, h, made, srx, t));
             stx
         });
         let covers = Covers::start(hub.clone(), kindle.media.join(".covers"), tx.clone());
@@ -263,6 +269,8 @@ impl App {
             auto: None,
             shelf,
             shelf_has: None,
+            shelving: 0,
+            finished: HashSet::new(),
             hidden: false,
             guest: false,
             quit: false,
@@ -343,7 +351,8 @@ impl App {
             Msg::Control(line, reply) => {
                 let _ = reply.send(self.control(&line));
             }
-            Msg::Shelved(made, gone, trouble) => {
+            Msg::Shelved(lists, made, gone, trouble) => {
+                self.shelving = self.shelving.saturating_sub(lists);
                 if made != self.conf.on_home || !gone.is_empty() {
                     self.conf.on_home = made;
                     self.conf.off_home.extend(gone);
@@ -508,12 +517,14 @@ impl App {
         self.hub.store.stop.store(true, Ordering::Relaxed);
         if self.player.now().now.is_some() {
             self.player.send(Cmd::Stop);
+            // The Kindle may have listed a new book only since the last try.
+            self.shelf_has = None;
             let end = Instant::now() + Duration::from_secs(4);
             let mut stopped = false;
-            while Instant::now() < end && !(stopped && self.owed == 0) {
+            while Instant::now() < end && !(stopped && self.owed == 0 && self.shelving == 0) {
                 let Ok(m) = rx.recv_timeout(Duration::from_millis(200)) else { continue };
                 stopped |= matches!(m, Msg::Player(Event::Place(_, _, _, Report::Stopped)));
-                if matches!(m, Msg::Player(_) | Msg::Sent(..) | Msg::Account(_)) {
+                if matches!(m, Msg::Player(_) | Msg::Sent(..) | Msg::Account(_) | Msg::Shelved(..)) {
                     self.handle(m);
                 }
             }

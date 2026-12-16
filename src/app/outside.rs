@@ -51,6 +51,18 @@ impl App {
         v
     }
 
+    /// How much of a book has been heard, as the Kindle would put it. 0 if it hasn't been begun.
+    fn percent(&self, i: &Item) -> u8 {
+        let at = self.place(i, None);
+        if self.finished.contains(&key_of(i)) {
+            100
+        } else if at <= 0.0 || i.secs <= 0.0 {
+            0
+        } else {
+            (at / i.secs * 100.0).clamp(1.0, 99.0) as u8
+        }
+    }
+
     /// Keeps the Kindle's home screen in step.
     pub(super) fn mind_shelf(&mut self) {
         let Some(tx) = &self.shelf else { return };
@@ -61,11 +73,18 @@ impl App {
         let mut v = if self.conf.home == Home::Off { vec![] } else { self.handy(self.conf.home == Home::Kept) };
         v.retain(|i| !self.conf.off_home.contains(&key_of(i)));
         v.truncate(crate::shelf::MOST);
-        let mut keys: Vec<String> = v.iter().map(key_of).collect();
+        let v: Vec<(Item, u8)> = v
+            .into_iter()
+            .map(|i| {
+                let p = self.percent(&i);
+                (i, p)
+            })
+            .collect();
+        let mut keys: Vec<(String, u8)> = v.iter().map(|(i, p)| (key_of(i), *p)).collect();
         keys.sort();
         if self.shelf_has.as_ref() != Some(&keys) {
             self.shelf_has = Some(keys);
-            let _ = tx.send(v);
+            self.shelving += tx.send(v).is_ok() as usize;
         }
     }
 

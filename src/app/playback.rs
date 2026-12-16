@@ -3,6 +3,11 @@
 use super::*;
 
 impl App {
+    #[cfg(test)]
+    pub fn seek_for_test(&self, to: f64) {
+        self.player.send(Cmd::To(to));
+    }
+
     /// Does something that makes sound, once there is somewhere for it to go.
     pub(super) fn sound(&mut self, c: Cmd) {
         match self.kindle.out {
@@ -80,7 +85,9 @@ impl App {
                     let key = key_of(&i);
                     if at >= player::length(&i, &d) - 5.0 {
                         self.conf.places.remove(&key);
+                        self.finished.insert(key);
                     } else {
+                        self.finished.remove(&key);
                         self.conf
                             .places
                             .insert(key, Place { item: i.clone(), at, when: now(), unsent: i.server != HERE });

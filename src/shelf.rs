@@ -4,13 +4,15 @@
 //! written inside it. Each one made here opens Jellied Eel at one audiobook.
 
 use crate::app::{key_of, picture, Msg};
+use crate::ccat::Ccat;
 use crate::hub::Hub;
 use crate::servers::Item;
 use crate::store::safe;
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
-use std::sync::mpsc::{Receiver, Sender};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
 use std::sync::Arc;
+use std::time::Duration;
 
 pub const FOLDER: &str = "Jellied Eel books";
 /// Every entry makes the Kindle do some indexing, so there's a limit.
@@ -94,23 +96,67 @@ fn remove(dir: &Path, name: &str) {
     let _ = std::fs::remove_dir(side);
 }
 
-/// Takes lists of what should be there, and makes it so. `made` is what was there last time,
-/// each as its key and file name.
+/// The Kindle takes a while to notice a new file, and only then can it show a percentage.
+const AGAIN: Duration = Duration::from_secs(10);
+const TRIES: u32 = 30;
+
+/// Shows how far along each book is, and keeps those that can't be shown yet.
+fn show(ccat: &Option<Ccat>, left: &mut Vec<(PathBuf, u8)>, shown: &mut HashMap<PathBuf, u8>) {
+    let Some(c) = ccat else { return left.clear() };
+    let mut answering = true;
+    left.retain(|(file, percent)| {
+        let r = if answering { c.heard(file, *percent) } else { Ok(false) };
+        if let Err(e) = &r {
+            eprintln!("jellied-eel: no percentage on the cover: {e}");
+            answering = false;
+        }
+        let done = r == Ok(true);
+        if done {
+            shown.insert(file.clone(), *percent);
+        }
+        !done
+    });
+}
+
+/// Takes lists of what should be there, each with the percentage heard, and makes it so. `made`
+/// is what was there last time, each as its key and file name. A book at nothing is left as it
+/// is: it may have been finished, and the Kindle then says so.
 pub fn keeper(
     docs: PathBuf,
     covers: PathBuf,
+    ccat: Option<Ccat>,
     hub: Arc<Hub>,
     mut made: BTreeSet<(String, String)>,
-    jobs: Receiver<Vec<Item>>,
+    jobs: Receiver<Vec<(Item, u8)>>,
     tx: Sender<Msg>,
 ) {
-    while let Ok(mut want) = jobs.recv() {
+    let (mut left, mut tries, mut shown) = (vec![], 0, HashMap::new());
+    loop {
+        let next = if left.is_empty() || tries == 0 {
+            jobs.recv().map_err(|_| RecvTimeoutError::Disconnected)
+        } else {
+            jobs.recv_timeout(AGAIN)
+        };
+        let mut want = match next {
+            Ok(w) => w,
+            Err(RecvTimeoutError::Timeout) => {
+                tries -= 1;
+                show(&ccat, &mut left, &mut shown);
+                continue;
+            }
+            Err(RecvTimeoutError::Disconnected) => return,
+        };
         // Only the newest list matters.
+        let mut lists = 1;
         while let Ok(w) = jobs.try_recv() {
             want = w;
+            lists += 1;
         }
         // Not there while the drive is handed to a computer.
         if !docs.is_dir() {
+            if tx.send(Msg::Shelved(lists, made.clone(), vec![], None)).is_err() {
+                return;
+            }
             continue;
         }
         let dir = docs.join(FOLDER);
@@ -118,7 +164,7 @@ pub fn keeper(
         if !dir.is_dir() {
             made.clear();
         }
-        let keys: BTreeSet<String> = want.iter().map(key_of).collect();
+        let keys: BTreeSet<String> = want.iter().map(|w| key_of(&w.0)).collect();
         made.retain(|(k, name)| {
             let stay = keys.contains(k);
             if !stay {
@@ -127,9 +173,16 @@ pub fn keeper(
             stay
         });
         let (mut gone, mut trouble) = (vec![], None);
-        for i in want {
+        (left, tries) = (vec![], TRIES);
+        for (i, percent) in want {
             let (key, name) = (key_of(&i), file_name(&i));
             let file = dir.join(&name);
+            if !file.is_file() {
+                shown.remove(&file);
+            }
+            if percent > 0 && shown.get(&file) != Some(&percent) {
+                left.push((file.clone(), percent));
+            }
             if file.is_file() {
                 made.insert((key, name));
             } else if let Some(x) = made.iter().find(|x| x.0 == key).cloned() {
@@ -137,6 +190,7 @@ pub fn keeper(
                 made.remove(&x);
                 remove(&dir, &name);
                 gone.push(key);
+                left.retain(|x| x.0 != file);
             } else {
                 match hub.store.put(&file, script(&i, cover(&hub, &covers, &i)).as_bytes()) {
                     Ok(()) => {
@@ -146,10 +200,11 @@ pub fn keeper(
                 }
             }
         }
+        show(&ccat, &mut left, &mut shown);
         if made.is_empty() {
             let _ = std::fs::remove_dir(&dir);
         }
-        if tx.send(Msg::Shelved(made.clone(), gone, trouble)).is_err() {
+        if tx.send(Msg::Shelved(lists, made.clone(), gone, trouble)).is_err() {
             return;
         }
     }

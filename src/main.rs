@@ -1,4 +1,5 @@
 mod app;
+mod ccat;
 mod config;
 mod gfx;
 mod hub;

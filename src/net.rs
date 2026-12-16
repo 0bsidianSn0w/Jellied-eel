@@ -91,13 +91,13 @@ impl Net {
         Ok(out)
     }
 
-    /// Starts reading at `from`. The answer says where it really starts, because a server
-    /// may ignore the request and send everything.
     /// Whether anything answers there, whatever it says.
     pub fn reach(&self, url: &str) -> Res<()> {
         self.go(|| self.agent.get(url).call()).map(|_| ())
     }
 
+    /// Starts reading at `from`. The answer says where it really starts, because a server
+    /// may ignore the request and send everything.
     pub fn open(&self, r: &Req, from: u64) -> Res<Opened> {
         // Packed, its length and places would be those of something else.
         let mut b = ready(self.agent.get(&r.url), r).header("Accept-Encoding", "identity");

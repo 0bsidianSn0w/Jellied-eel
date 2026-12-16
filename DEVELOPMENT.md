@@ -34,6 +34,7 @@ In fish, put `env` in front of the last two.
 | `src/servers.rs`, `src/servers/` | What every server has in common, and a file for each kind |
 | `src/net.rs`, `tls.rs`, `stream.rs` | Web requests, certificates, and files that play while they arrive |
 | `src/sound.rs`, `player.rs`, `output.rs` | Decoding, playing, and the program that hands sound to the Kindle |
+| `src/shelf.rs`, `ccat.rs` | Audiobooks in the Kindle's own library, and the percentage on their covers |
 | `src/store.rs` | The only way to write to the USB drive, so that it never fills up |
 | `src/tests/` | Tests by subject; `security.rs` plays the attacker |
 
@@ -96,7 +97,8 @@ awake with the screen off, and audiobooks in the library.
 
 Version 0.2.3, there too: upgrading from 0.2.2 while it played, the question about an unencrypted server, streaming,
 four minutes with the screen off, starting hidden as KOReader does, KPM, and two break-in attempts as the ordinary
-user, neither of which got root.
+user, neither of which got root. Version 0.2.4: the percentage on covers while listening, pausing and closing, and
+books appearing in the library by default, for new and upgraded installs.
 
 On a real Kindle Basic (10th generation): opening from the library, the three themes, pairing
 headphones, playing for about five minutes with the screen off, and sound from 0.2.1 after installing it

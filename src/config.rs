@@ -20,8 +20,12 @@ pub struct Config {
     #[serde(rename = "kindle_bar")]
     pub bar: bool,
     pub places: BTreeMap<String, Place>,
-    /// Which books go on the Kindle's own home screen.
+    /// Which books go on the Kindle's own home screen. Called something else until 0.2.4, when
+    /// it was none unless asked for; the new name lets everyone start with them there.
+    #[serde(rename = "home_books")]
     pub home: Home,
+    #[serde(rename = "home", skip_serializing)]
+    before: Home,
     /// Those that are there, as key and file name.
     pub on_home: BTreeSet<(String, String)>,
     /// Those its owner has deleted from there.
@@ -61,7 +65,8 @@ impl Default for Config {
             volume: 0.7,
             bar: true,
             places: BTreeMap::new(),
-            home: Home::Off,
+            home: Home::Kept,
+            before: Home::Off,
             on_home: BTreeSet::new(),
             off_home: BTreeSet::new(),
             file: PathBuf::new(),
@@ -83,6 +88,10 @@ impl Config {
         if read.is_some() && c.accounts.is_empty() && c.places.is_empty() {
             // Unreadable or empty: keep what was there, in case it matters to someone.
             let _ = std::fs::copy(&file, dir.join("settings.old.json"));
+        }
+        if c.before == Home::Started {
+            // This can only have been chosen.
+            c.home = Home::Started;
         }
         c.file = file;
         Ok(c)

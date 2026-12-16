@@ -37,6 +37,9 @@ Music and audiobook client for jailbroken Kindles. Rust, plus one small C helper
   the script ends. So `launch.sh` waits for the app, and a second start waits on the first through
   the socket. Going Home kills the script with `-9`, but not the app.
 - Writing to a `.sh` in `documents` takes it out of the library for about 15 seconds.
+- The library's service, `ccat`, is at `127.0.0.1:9101` (`/query`, `/change`; its Lua is in `/usr/lib/ccat`). It
+  wants the header `AuthToken` in exactly those capitals, from `/tmp/session_token`, and a Content-Length, so
+  `ureq` can't talk to it. `displayTags: ["NEW"]` hides `percentFinished`. Never write to `cc.db` directly.
 - KPM: `-y` goes before the command, and it is `uninstall` and `remove-repo ID`.
 - KPM 0.2.2 refuses a path to a `.kpkg`; it needs a repository with a `manifest.v2.json`.
 - KPM's "Could not find artifact for given target" means the package isn't in its index: a name spelled

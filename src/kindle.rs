@@ -3,6 +3,7 @@
 //! What a Kindle can do is found by asking it, not by looking up its model, so ones that
 //! come out later have a fair chance. Away from a Kindle, every answer is "don't know".
 
+use crate::ccat::Ccat;
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -33,6 +34,7 @@ pub struct Kindle {
     pub own: Vec<PathBuf>,
     /// What the Kindle's own library lists.
     pub documents: Option<PathBuf>,
+    pub ccat: Option<Ccat>,
 }
 
 const DATA: &str = "/var/local/jellied-eel";
@@ -147,6 +149,7 @@ impl Kindle {
                 media: data.join("media"),
                 own: vec![data.join("music"), data.join("audiobooks")],
                 documents: None,
+                ccat: None,
                 data,
             };
         }
@@ -170,6 +173,7 @@ impl Kindle {
             media: MEDIA.into(),
             own: vec!["/mnt/us/music".into(), "/mnt/us/audiobooks".into()],
             documents: Some("/mnt/us/documents".into()),
+            ccat: Some(Ccat { at: ([127, 0, 0, 1], 9101).into(), token: "/tmp/session_token".into() }),
         }
     }
 

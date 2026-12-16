@@ -120,9 +120,11 @@ do something else. Open Jellied Eel again to get back to it. It also plays on wi
 
 ## Books on the Kindle home screen
 
-Settings, "Books on the Kindle home screen", puts audiobooks in the Kindle's library with their own
-covers: those you've started, or those you've kept as well, up to 30. Opening one carries on
-where you were. Deleting one there only takes away the entry. It's off until you choose.
+The audiobooks you've started or kept are in the Kindle's library with their own covers, up to 30. Opening one
+carries on where you were, and the corner of its cover shows how much you've heard, as it does for ebooks.
+Deleting one there only takes away the entry.
+
+Settings, "Books on the Kindle home screen", changes this to only those you've started, or none.
 
 The Kindle files them as documents, so they don't show under its Audiobooks filter.
 
@@ -165,4 +167,4 @@ A server that begins with `https` can't quietly move the app to `http`.
 | Certificates | Which of your own are in use |
 | Kindle's own top bar | Shown or hidden |
 | Look for new music and books | Checks your servers and the files on the Kindle |
-| Books on the Kindle home screen | None, those you've started, or those you've kept as well |
+| Books on the Kindle home screen | Those you've started or kept (unless you change it), only those you've started, or none |

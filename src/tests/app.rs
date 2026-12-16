@@ -1,6 +1,7 @@
 //! The whole app.
 
 use super::*;
+use crate::ccat::Ccat;
 
 struct Hand {
     app: App,
@@ -23,6 +24,9 @@ impl Hand {
             media: dir.join("media"),
             own: vec![dir.join("music"), dir.join("audiobooks")],
             documents: Some(dir.join("documents")),
+            ccat: std::fs::read_to_string(dir.join("ccat"))
+                .ok()
+                .map(|at| Ccat { at: at.parse().unwrap(), token: dir.join("token") }),
         };
         let (tx, rx) = channel();
         let mut app = App::with_disk(k, size, tx, disk).unwrap();
@@ -324,6 +328,7 @@ fn books_on_the_home_screen_and_control_from_outside() {
     h.tap(Tap::Done);
     h.write("p@ss");
     h.tap(Tap::Done);
+    h.until("it asks about encryption", |h| h.find(&Tap::Button(1)).is_some());
     h.tap(Tap::Button(0));
     h.until("signed in", |h| h.find(&Tap::Dismiss).is_some());
     h.tap(Tap::Tab(2));
@@ -332,7 +337,7 @@ fn books_on_the_home_screen_and_control_from_outside() {
     h.until("the details", |h| h.find(&Tap::Play).is_some());
     h.tap(Tap::Play);
     h.until("it plays", |h| h.app.status().at > 1.0);
-    assert!(!shelf.exists(), "nothing is added until it's asked for");
+    h.until("it's in the Kindle's library without asking", |_| entries().len() == 1);
 
     let choose = |h: &mut Hand, n: usize| {
         h.app.handle(Msg::Show);
@@ -348,6 +353,8 @@ fn books_on_the_home_screen_and_control_from_outside() {
         h.shot("home");
         h.tap(Tap::Row(n));
     };
+    choose(&mut h, 0);
+    h.until("none", |_| !shelf.exists());
     choose(&mut h, 1);
     h.until("an entry", |_| entries().len() == 1);
     let made = std::fs::read_to_string(&entries()[0]).unwrap();
@@ -432,6 +439,7 @@ fn a_server_with_its_own_certificate() {
     h.until("it asks about the certificate", |h| h.find(&Tap::Button(1)).is_some());
     h.shot("ask");
     assert_eq!(heard.load(Ordering::SeqCst), 0);
+    h.until("it asks about encryption", |h| h.find(&Tap::Button(1)).is_some());
     h.tap(Tap::Button(0));
     h.tap(Tap::Dismiss);
     assert!(heard.load(Ordering::SeqCst) > 0);
@@ -448,6 +456,7 @@ fn a_server_written_into_a_file() {
     std::fs::write(&note, format!("Type = audiobookshelf\r\naddress={}\r\nuser = Me\r\npassword = p@ss\r\n", f.url))
         .unwrap();
     let mut h = Hand::new(&dir, disk(&dir.join("media"), 2_000 * MB, Arc::default()));
+    h.until("it asks about encryption", |h| h.find(&Tap::Button(1)).is_some());
     h.tap(Tap::Button(0));
     h.tap(Tap::Dismiss);
     h.until("the book is there", |h| h.find(&Tap::Item(100)).is_some());
@@ -541,4 +550,90 @@ fn volume_and_the_sleep_timer_for_music() {
     h.shot("silent");
     h.tap(Tap::Step(1));
     h.until("one step", |h| (h.app.status().volume - 0.1).abs() < 0.001);
+}
+
+#[test]
+fn the_percentage_on_a_cover_follows_the_listener() {
+    let dir = scratch("percent");
+    std::fs::create_dir_all(&dir).unwrap();
+    let (f, _) = shelf_server(&dir.join("server"));
+    // The Kindle's own list, which takes a moment to notice a new book, and lets nobody in without the token.
+    let percent = Arc::new(Mutex::new(None::<i64>));
+    let (p, asked) = (percent.clone(), AtomicU64::new(0));
+    let ccat = fake(move |a| {
+        if a.exact.get("AuthToken").map(|t| t.as_str()) != Some("let me in") {
+            return Answer::Status(401);
+        }
+        if !a.headers.contains_key("content-length") {
+            return Answer::Status(411);
+        }
+        let b: Value = serde_json::from_str(&a.body).unwrap();
+        if a.path == "/query" {
+            assert!(b["filter"]["Equals"]["value"].as_str().unwrap().contains("/documents/Jellied Eel books/The Tide"));
+            let book = json!({"uuid": "u1", "percentFinished": *p.lock().unwrap()});
+            let found = if asked.fetch_add(1, Ordering::SeqCst) == 0 { vec![] } else { vec![book] };
+            return Answer::Json(json!({"values": found}));
+        }
+        let u = &b["commands"][0]["update"];
+        assert!(u["uuid"] == "u1" && u["displayTags"] == json!([]));
+        *p.lock().unwrap() = u["percentFinished"].as_i64();
+        Answer::Json(json!({"ok": true}))
+    });
+    std::fs::create_dir_all(dir.join("documents")).unwrap();
+    std::fs::create_dir_all(dir.join("media")).unwrap();
+    std::fs::write(dir.join("ccat"), ccat.url.trim_start_matches("http://")).unwrap();
+    std::fs::write(dir.join("token"), "let me in\n").unwrap();
+    let note = format!("type=audiobookshelf\naddress={}\nuser=Me\npassword=p@ss\n", f.url);
+    std::fs::write(dir.join("media/add-server.txt"), note).unwrap();
+
+    let mut h = Hand::new(&dir, disk(&dir.join("media"), 2_000 * MB, Arc::default()));
+    h.until("it asks about encryption", |h| h.find(&Tap::Button(1)).is_some());
+    h.tap(Tap::Button(0));
+    h.tap(Tap::Dismiss);
+    h.until("the book is there", |h| h.find(&Tap::Item(100)).is_some());
+    h.tap(Tap::Item(100));
+    h.tap(Tap::Download);
+    h.until("it's kept", |h| h.app.kept() == 1);
+    h.tap(Tap::Play);
+    h.until("it plays", |h| h.app.status().at > 1.0);
+    h.app.handle(Msg::Control("toggle".into(), channel().0));
+    h.until("it pauses", |h| h.app.status().paused);
+    h.until("it looks for the book", |_| !ccat.log.lock().unwrap().is_empty());
+    // Closing it leaves the right number, though the Kindle hadn't listed the book the first time.
+    h.app.handle(Msg::Quit);
+    h.app.finish(&h.rx);
+    let at = h.app.status().at;
+    let shown = percent.lock().unwrap().expect("a percentage");
+    assert!((1..20).contains(&shown) && (shown as f64 - at / 40.0 * 100.0).abs() < 8.0, "{shown}% at {at} s");
+    drop(h);
+
+    // To the end, and it says so.
+    let mut h = Hand::new(&dir, disk(&dir.join("media"), 2_000 * MB, Arc::default()));
+    let key = crate::shelf::unhex(&{
+        let (a, b) = channel();
+        h.until("it's loaded", |h| h.app.status().now.is_none());
+        h.app.handle(Msg::Control("books".into(), a));
+        let v: Value = serde_json::from_str(&b.recv().unwrap()).unwrap();
+        v[0]["id"].as_str().unwrap().to_string()
+    });
+    h.app.handle(Msg::Open(key.unwrap()));
+    h.until("it carries on", |h| h.app.status().at > 1.0);
+    h.app.seek_for_test(37.0);
+    h.until("it ends", |_| *percent.lock().unwrap() == Some(100));
+}
+
+#[test]
+fn an_earlier_choice_of_home_screen_books_is_kept() {
+    use crate::config::{Config, Home};
+    let dir = scratch("oldhome");
+    std::fs::create_dir_all(&dir).unwrap();
+    for (was, now) in [("Off", Home::Kept), ("Started", Home::Started), ("Kept", Home::Kept)] {
+        std::fs::write(dir.join("settings.json"), format!("{{\"home\":\"{was}\"}}")).unwrap();
+        let mut c = Config::load(&dir).ok().unwrap();
+        assert_eq!(c.home, now);
+        // And "None" stays none from here on.
+        c.home = Home::Off;
+        c.save().unwrap();
+        assert_eq!(Config::load(&dir).ok().unwrap().home, Home::Off);
+    }
 }

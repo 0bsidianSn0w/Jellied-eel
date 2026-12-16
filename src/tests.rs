@@ -36,6 +36,8 @@ pub struct Asked {
     pub method: String,
     pub path: String,
     pub headers: HashMap<String, String>,
+    /// The same, with the capitals as they were sent.
+    pub exact: HashMap<String, String>,
     pub body: String,
 }
 
@@ -69,13 +71,14 @@ pub fn fake(f: impl Fn(&Asked) -> Answer + Send + Sync + 'static) -> Fake {
                 }
                 let mut w = line.split_whitespace();
                 let (method, path) = (w.next().unwrap_or("").to_string(), w.next().unwrap_or("").to_string());
-                let mut headers = HashMap::new();
+                let (mut headers, mut exact) = (HashMap::new(), HashMap::new());
                 loop {
                     let mut h = String::new();
                     if r.read_line(&mut h).unwrap_or(0) == 0 || h.trim().is_empty() {
                         break;
                     }
                     let (k, v) = h.split_once(':').unwrap();
+                    exact.insert(k.to_string(), v.trim().to_string());
                     headers.insert(k.to_lowercase(), v.trim().to_string());
                 }
                 let mut body = Vec::new();
@@ -95,7 +98,7 @@ pub fn fake(f: impl Fn(&Asked) -> Answer + Send + Sync + 'static) -> Fake {
                     body = vec![0; n];
                     r.read_exact(&mut body).unwrap();
                 }
-                let a = Asked { method, path, headers, body: String::from_utf8_lossy(&body).into() };
+                let a = Asked { method, path, headers, exact, body: String::from_utf8_lossy(&body).into() };
                 seen.lock().unwrap().push((a.method.clone(), a.path.clone(), a.body.clone()));
                 let mut c = c;
                 let (data, keep) = match f(&a) {
