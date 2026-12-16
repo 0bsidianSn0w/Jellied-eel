@@ -26,7 +26,7 @@ fn unencrypted_only_once_agreed_to() {
     );
 }
 
-fn account(brand: Brand, url: &str) -> Account {
+pub fn account(brand: Brand, url: &str) -> Account {
     let none = String::new;
     Account {
         key: "k".into(),

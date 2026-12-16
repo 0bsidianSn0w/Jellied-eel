@@ -11,6 +11,7 @@
 - [Books on the Kindle home screen](#books-on-the-kindle-home-screen)
 - [KOReader](#koreader)
 - [Your own certificates](#your-own-certificates)
+- [Servers without encryption](#servers-without-encryption)
 - [Settings](#settings)
 
 ## Connecting headphones
@@ -143,6 +144,15 @@ The plugin is new, and hasn't been tested in the real KOReader yet.
   certificate for that one server.
 
 There's no setting to accept any certificate, and nothing is sent until one has been accepted.
+
+## Servers without encryption
+
+Jellied Eel always tries `https` first. If a server can only be reached over plain `http`, it says so and asks
+before it sends anything. Choose **Connect anyway** to use it.
+
+Without encryption, anyone on the same network, or between you and the server, could read your password and see
+what you listen to. That's usually fine on your own Wi-Fi at home, but not over the internet or public Wi-Fi.
+A server that begins with `https` can't quietly move the app to `http`.
 
 ## Settings
 

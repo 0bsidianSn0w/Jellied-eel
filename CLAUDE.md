@@ -12,6 +12,9 @@ Music and audiobook client for jailbroken Kindles. Rust, plus one small C helper
 - `mixersink` is silent for anything but S16LE 44.1 kHz stereo, and plays happily with no
   headphones connected, so `Kindle::heard()` is checked before and during playback.
 - Never retry over http after a certificate was refused: it would send the password in the clear.
+- Unencrypted servers are allowed, anywhere, but only after asking (`PLAIN`, `Ask::Plain`). The user wants it
+  that way: warn, don't forbid.
+- `cargo fmt` and `cargo clippy --all-targets` must be clean. `Join` has no `Debug`, as it holds a password.
 - Never play from the user's real library with their own account: it moves their real place.
   Use the stand-in servers in `src/tests.rs`, or a test user.
 - aloud, KAP and KinAMP are GPL/AGPL: facts only, no code.
@@ -54,4 +57,5 @@ The emulator, firmware and QEMU are in `~/.cache/jellied-eel` (not in this repo)
 --headless --qmp-socket --serial-socket` in `eink-emulator/` starts it; `k` there runs a command on
 it, `shot NAME` takes a picture, `tap X Y` taps and `put` installs the latest build. It has no
 Bluetooth, so `put` uses a stand-in `lipc-get-prop` that claims headphones while `/tmp/phones`
-exists. It reboots where a real Kindle would sleep.
+exists. It reboots where a real Kindle would sleep. Another chat may be using it: check `pgrep -af qemu-system`
+first. `kt4-eel` is a second machine, for running beside it with `--ssh-port 2232 --wifi-ssh-port 2233`.

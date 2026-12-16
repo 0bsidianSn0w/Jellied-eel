@@ -14,6 +14,7 @@ use std::sync::{Arc, Mutex};
 
 mod app;
 mod certificates;
+mod live;
 mod security;
 mod servers;
 mod sound;

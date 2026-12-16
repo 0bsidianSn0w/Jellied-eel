@@ -14,7 +14,28 @@ It's written in Rust, with one small C program for the sound.
 | `JELLIED_EEL_SOUND` | The command that gets the sound |
 | `JELLIED_EEL_SIZE` | The window's size, such as `1072x1448` |
 
-`cargo test` needs `ffmpeg`, `openssl` and `python3`.
+`cargo test` needs `ffmpeg`, `openssl` and `python3`. Before a commit, `cargo fmt` and
+`cargo clippy --all-targets` should have nothing to say.
+
+| Command | What it does |
+|---|---|
+| `cargo test live -- --ignored --nocapture` | Signs in to the public demo servers, and plays a little from each |
+| `JELLIED_EEL_LIVE="subsonic https://… name password" cargo test live_listening -- --ignored --nocapture` | The same with a server of yours. It never changes your place |
+| `JELLIED_EEL_FUZZ=2000 cargo test damaged` | Feeds it thousands more damaged files |
+
+In fish, put `env` in front of the last two.
+
+## Where things are
+
+| File | What it does |
+|---|---|
+| `src/app.rs`, `src/app/` | One thread that owns everything, and a file for each job: taps, menus, drawing, adding servers |
+| `src/screens.rs`, `look.rs`, `gfx.rs` | The pages, the themes, and the drawing under them |
+| `src/servers.rs`, `src/servers/` | What every server has in common, and a file for each kind |
+| `src/net.rs`, `tls.rs`, `stream.rs` | Web requests, certificates, and files that play while they arrive |
+| `src/sound.rs`, `player.rs`, `output.rs` | Decoding, playing, and the program that hands sound to the Kindle |
+| `src/store.rs` | The only way to write to the USB drive, so that it never fills up |
+| `src/tests/` | Tests by subject; `security.rs` plays the attacker |
 
 `cargo run -- mockups` redraws the pictures in `docs/mockups`. The ones in `docs/showcase` are put together
 from those, and from screenshots of the emulated Kindle.
@@ -39,6 +60,18 @@ not from a list of models.
 2. Run `./package.sh`, then `tools/pages.sh`.
 3. Run `git push github main gh-pages`. GitHub Pages serves the `gh-pages` branch.
 
+## Security
+
+- **Servers.** Nothing personal goes to a server until its certificate is trusted, or the user has agreed to go
+  without encryption. A server can't send the app from `https` to `http`, or a sign-in to another host.
+- **Passwords** aren't stored. The server's token is, in a file that only the app can read. Subsonic's own
+  protocol signs every request with a salted MD5 hash of the password, so use a password you use nowhere else.
+- **Files.** Damaged or hostile music, pictures and answers are expected. The worst they can do is not play.
+- **On the Kindle**, the control socket is only open to the app's own user, and the program copy that root runs
+  can't be changed by other users. The USB drive has no file permissions, though, so anything that can write to
+  it can change what is started next time. That is true of everything on a jailbroken Kindle.
+- Removing a server forgets its token here, but doesn't cancel it on the server.
+
 ## Root
 
 The app runs as the Kindle's ordinary user, `framework`. Only the small program that makes the sound runs as
@@ -48,7 +81,10 @@ needs root.
 ## What has been tested
 
 On a computer: all three kinds of server (played by stand-ins), downloads and the space limit,
-certificates, seven audio formats, and the app itself at nine screen sizes.
+certificates, seven audio formats, 10,800 damaged files, and the app itself at nine screen sizes.
+
+Against the public demos of Navidrome, Subsonic, Jellyfin and Audiobookshelf: reaching them, reading their
+answers, and refusing four kinds of bad certificate. Signing in to them is a separate test, above.
 
 In an emulated Kindle Basic (10th generation) with Amazon's 5.18.1.1.1 firmware: starting from the
 USB package, signing in over http and over https with a home-made certificate, streaming, keeping a
