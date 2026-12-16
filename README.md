@@ -4,32 +4,32 @@
 
 ![The player in all three themes](docs/showcase/themes.png)
 
-### [📥 Install](INSTALL.md) · [📖 How to use it](USAGE.md) · [🖼️ Showcase](SHOWCASE.md) · [🔧 Development](DEVELOPMENT.md)
+### [Install](INSTALL.md) · [How to use it](USAGE.md) · [Showcase](SHOWCASE.md) · [Development](DEVELOPMENT.md)
 
 ## Plays from
 
 | | Music | Audiobooks | Keeps your server up to date |
 |---|:---:|:---:|---|
-| **[Jellyfin](https://jellyfin.org)** | ✅ | ✅ | Your place |
-| **[Audiobookshelf](https://www.audiobookshelf.org)** | | ✅ | Your place |
-| **[Navidrome](https://www.navidrome.org)**, or any Subsonic server | ✅ | | What you've played |
-| **Files on the Kindle** | ✅ | ✅ | No server needed |
+| **[Jellyfin](https://jellyfin.org)** | Yes | Yes | Your place |
+| **[Audiobookshelf](https://www.audiobookshelf.org)** | | Yes | Your place |
+| **[Navidrome](https://www.navidrome.org)**, or any Subsonic server | Yes | | What you've played |
+| **Files on the Kindle** | Yes | Yes | No server needed |
 
 Add as many servers as you like. [How to add one](USAGE.md#adding-a-server)
 
 ## Highlights
 
-- 🎧 **Stream it or keep it.** Play over Wi-Fi, or keep books and albums for when there isn't any.
-- 📚 **Made for audiobooks.** Chapters, 0.75× to 3× speed, a sleep timer, and your place remembered.
-- 🎨 **Three themes** drawn for e-ink: Classical marble, Art nouveau and Quiet minimal.
-- 🌙 **Plays with the screen off**, or in the background while you read.
-- 📖 **Works with KOReader.** Control playback without leaving your book.
-- 🏠 **Audiobooks in the Kindle's own library**, with their covers.
-- 💾 **Never fills your Kindle.** It always leaves some space free, and checks before every download.
-- 🔒 **Careful with your servers.** It works with your own certificates, and never accepts an unknown one
+- **Stream it or keep it.** Play over Wi-Fi, or keep books and albums for when there isn't any.
+- **Made for audiobooks.** Chapters, 0.75× to 3× speed, a sleep timer, and your place remembered.
+- **Three themes** drawn for e-ink: Classical marble, Art nouveau and Quiet minimal.
+- **Plays with the screen off**, or in the background while you read.
+- **Works with KOReader.** Control playback without leaving your book.
+- **Audiobooks in the Kindle's own library**, with their covers.
+- **Never fills your Kindle.** It always leaves some space free, and checks before every download.
+- **Careful with your servers.** It works with your own certificates, and never accepts an unknown one
   without asking.
 
-[See it all in pictures →](SHOWCASE.md)
+[See it all in pictures](SHOWCASE.md)
 
 ## Quick start
 
