@@ -4,6 +4,7 @@
 //! to root. A small process is split off before the app steps down, and does nothing but run the
 //! sound helper that sits next to this program.
 
+use std::fs::File;
 use std::io::{PipeWriter, Read, Write};
 use std::net::Shutdown;
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd, RawFd};
@@ -148,13 +149,16 @@ pub fn stay_root() {
 const MOST: usize = 64;
 
 fn serve(from: RawFd) {
+    // Opened before anything else runs, and run from there ever after. The Kindle lets anyone
+    // rename folders in /var/tmp, so going by name could run something else as root.
+    let helpers = HELPERS.map(|h| File::open(here().join(h)).ok());
     let running = Arc::new(());
     while let Some((which, input, line)) = receive(from) {
-        let Some(h) = HELPERS.get(which as usize) else { continue };
+        let Some(Some(h)) = helpers.get(which as usize) else { continue };
         if Arc::strong_count(&running) > MOST {
             continue;
         }
-        let cmd = vec![here().join(h).display().to_string()];
+        let cmd = vec![format!("/proc/self/fd/{}", h.as_raw_fd())];
         let one = running.clone();
         std::thread::spawn(move || {
             look_after(&cmd, input, line.into());

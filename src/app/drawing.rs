@@ -262,7 +262,7 @@ impl App {
                 "Not encrypted",
                 "",
                 &[
-                    &format!("{} can only be reached without encryption. Nothing has been sent to it yet.", j.url),
+                    &format!("The connection to {} isn't encrypted. Nothing has been sent yet.", j.url),
                     "If you go on, anyone on the same network, or between you and the server, could read your \
                      password and see what you listen to.",
                     "That's usually fine on your own Wi-Fi at home. It isn't over the internet or on public Wi-Fi.",
