@@ -1,6 +1,7 @@
 [package]
 name = "jellied-eel"
 version = "0.2.0"
+license = "MIT"
 edition = "2021"
 description = "Music and audiobook streamer for jailbroken Kindles"
 

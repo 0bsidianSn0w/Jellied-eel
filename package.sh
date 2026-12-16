@@ -21,6 +21,7 @@ version=$(target/debug/jellied-eel version)
 target/debug/jellied-eel icon build/icon.png
 cp package/launch.sh package/install.sh package/uninstall.sh package/koreader.sh package/README.txt $root/
 cp -r package/jelliedeel.koplugin $root/
+cp LICENSE $root/licences/
 cp assets/fonts/*OFL* $root/licences/
 cargo metadata --format-version 1 --filter-platform $target | python3 -I tools/licences.py > $root/licences/libraries.txt
 cat $root/bin/* $root/jelliedeel.koplugin/* | sha256sum | cut -c1-16 > $root/BUILD

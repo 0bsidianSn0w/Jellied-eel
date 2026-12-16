@@ -120,3 +120,8 @@ To publish a new version: raise it in `Cargo.toml`, run `./package.sh` and `tool
 
 [kindlemodding.org](https://kindlemodding.org) for nearly everything known about the Kindle, and
 KindleAir and Sleeve for working out its sound. The fonts are under the SIL Open Font License.
+
+## Licence
+
+[MIT](LICENSE). The fonts and libraries it includes keep their own licences, which are in the
+package's `licences` folder.
