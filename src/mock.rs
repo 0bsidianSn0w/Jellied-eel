@@ -216,7 +216,7 @@ pub fn run(dir: &Path) -> Result<(), String> {
                         .cycle()
                         .take(17)
                         .enumerate()
-                        .map(|(i, (c, _))| Row { title: c.title.clone(), sub: c.by.clone(), right: if i == 0 { "4 hr left".into() } else { "11 hr 20 min".into() }, cover: Some(c.cover.clone()), side: None, on: i == 2 })
+                        .map(|(i, (c, _))| Row { title: c.title.clone(), sub: c.by.clone(), right: if i == 0 { "4 hr left".into() } else { "11 hr 20 min".into() }, cover: Some(c.cover.clone()), side: None, step: None, on: i == 2 })
                         .collect();
                     ui.list("Books", Some(2), &rows, 0, "", Some(""), Some(&now)).0
                 }

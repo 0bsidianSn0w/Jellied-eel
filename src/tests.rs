@@ -1072,6 +1072,14 @@ fn a_book_from_sign_in_to_exit() {
     assert_eq!(h.app.kept(), 0);
     let left: Vec<_> = walk(&media).into_iter().filter(|p| p.extension().is_some_and(|e| e == "mp3")).collect();
     assert!(left.is_empty(), "{left:?}");
+
+    // The bin beside a server removes it.
+    h.tap(Tap::Settings);
+    h.tap(Tap::Row(1));
+    h.tap(Tap::Side(0));
+    h.shot("10-forget");
+    h.tap(Tap::Button(0));
+    assert!(!std::fs::read_to_string(dir.join("data/settings.json")).unwrap().contains("tok"));
 }
 
 #[test]
@@ -1255,4 +1263,42 @@ fn every_screen_size_and_theme() {
         h.tap(Tap::Exit);
         assert!(h.app.quit, "with nothing going on, Exit just leaves");
     }
+}
+
+#[test]
+fn volume_and_the_sleep_timer_for_music() {
+    let dir = scratch("menus");
+    let album = dir.join("music/Album");
+    std::fs::create_dir_all(&album).unwrap();
+    for n in 1..5 {
+        tones(&album, &format!("{n}.mp3"), "-b:a 64k", 20);
+    }
+    let mut h = Hand::new(&dir, disk(&dir.join("media"), 2_000 * MB, Arc::default()));
+    h.tap(Tap::Tab(1));
+    h.tap(Tap::Row(0));
+    h.tap(Tap::Play);
+    h.until("it plays", |h| h.app.status().at > 0.5 && h.find(&Tap::Sleep).is_some());
+    h.tap(Tap::Sleep);
+    // Off, this song, three songs (five are more than there are), and six times.
+    assert!(h.find(&Tap::Row(8)).is_some() && h.find(&Tap::Row(9)).is_none());
+    h.shot("sleep");
+    h.tap(Tap::Row(2));
+    h.until("three songs", |h| h.app.status().sleep == Sleep::Parts(3));
+    h.shot("playing");
+    h.tap(Tap::Sleep);
+    h.tap(Tap::Row(3));
+    h.until("a time", |h| matches!(h.app.status().sleep, Sleep::At(_)));
+
+    h.tap(Tap::Sound);
+    h.shot("sound");
+    let before = h.app.status().volume;
+    h.tap(Tap::Step(1));
+    h.until("louder", |h| (h.app.status().volume - before - 0.1).abs() < 0.01);
+    for _ in 0..12 {
+        h.tap(Tap::Step(-1));
+    }
+    h.until("silent, and no less", |h| h.app.status().volume == 0.0);
+    h.shot("silent");
+    h.tap(Tap::Step(1));
+    h.until("one step", |h| (h.app.status().volume - 0.1).abs() < 0.001);
 }

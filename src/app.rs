@@ -883,7 +883,7 @@ impl App {
                     "part": part.as_ref().map(|p| p.1.clone()),
                     "at": part.as_ref().map(|p| (s.at - p.2).max(0.0) as u64),
                     "length": part.as_ref().map(|p| (p.3 - p.2) as u64),
-                    "volume": (s.volume * 100.0).round() as u32,
+                    "volume": (self.conf.volume * 100.0).round() as u32,
                     "headphones": self.phones,
                     "notice": notice,
                 });
@@ -907,8 +907,8 @@ impl App {
             "on" => self.player.send(Cmd::By(30.0)),
             "next" => self.player.send(Cmd::Chapter(1)),
             "previous" => self.player.send(Cmd::Chapter(-1)),
-            "louder" => self.choose(List::Sound, 0),
-            "quieter" => self.choose(List::Sound, 1),
+            "louder" => self.volume(1),
+            "quieter" => self.volume(-1),
             "toggle" => return "nothing is playing".into(),
             _ => return "unknown command".into(),
         }
@@ -1111,6 +1111,7 @@ impl App {
                 }
             }
             (Tap::Row(n), Page::List(l)) => self.choose(l, n),
+            (Tap::Step(by), _) => self.volume(by),
             (Tap::Side(n), Page::List(List::Servers)) => {
                 if let Some(a) = self.conf.accounts.get(n).cloned() {
                     self.go(Page::Ask(Ask::Forget(a.key, a.name)));
@@ -1283,7 +1284,7 @@ impl App {
                 ("Sleep timer".into(), r)
             }
             List::Sound => {
-                let mut r = vec![row("Louder", format!("{:.0}%", s.volume * 100.0), false), row("Quieter", String::new(), false)];
+                let mut r = vec![Row { step: Some(self.conf.volume), ..row("Volume", format!("{:.0}%", self.conf.volume * 100.0), false) }];
                 if self.kindle.out == Out::Bluetooth {
                     r.push(row("Connect", self.phones.clone().unwrap_or("Not connected".into()), self.phones.is_some()));
                     r.push(row("Pair new headphones", String::new(), false));
@@ -1343,6 +1344,13 @@ impl App {
         }
     }
 
+    /// Louder or quieter, a tenth at a time.
+    fn volume(&mut self, by: i32) {
+        self.conf.volume = ((self.conf.volume * 10.0).round() + by as f32).clamp(0.0, 10.0) / 10.0;
+        self.player.send(Cmd::Volume(self.conf.volume));
+        self.save();
+    }
+
     /// How many chapters or songs the sleep timer offers to wait for, and whether it's a book.
     /// It goes by the whole album, not by what's left, so that lines don't move under a finger.
     fn sleeps(&self) -> (Vec<u32>, bool) {
@@ -1390,13 +1398,8 @@ impl App {
                 self.back();
             }
             List::Sound => match n {
-                0 | 1 => {
-                    let step = if n == 0 { 0.1 } else { -0.1 };
-                    self.conf.volume = (((self.conf.volume + step) * 10.0).round() / 10.0).clamp(0.0, 1.0);
-                    self.player.send(Cmd::Volume(self.conf.volume));
-                    self.save();
-                }
-                2 => {
+                0 => {}
+                1 => {
                     let k = self.kindle.clone();
                     std::thread::spawn(move || k.connect());
                     self.say("Asking for your headphones. This can take a few seconds.");
@@ -1490,7 +1493,7 @@ impl App {
             },
             output: match self.kindle.out {
                 Out::Bluetooth => self.phones.clone().unwrap_or("Not connected".into()),
-                _ => format!("{:.0}%", s.volume * 100.0),
+                _ => format!("{:.0}%", self.conf.volume * 100.0),
             },
         })
     }
@@ -1577,7 +1580,7 @@ impl App {
                             (true, false) => span(i.secs),
                             _ => String::new(),
                         };
-                        Row { title: i.title.clone(), sub: i.by.clone(), right, cover: Some(if near.contains(&n) { self.covers.get(i, None) } else { None }), side: None, on: kept_of(i).is_some_and(|k| k.0.done) }
+                        Row { title: i.title.clone(), sub: i.by.clone(), right, cover: Some(if near.contains(&n) { self.covers.get(i, None) } else { None }), side: None, step: None, on: kept_of(i).is_some_and(|k| k.0.done) }
                     })
                     .collect();
                 let search = self.search.get(&k).cloned().unwrap_or_default();

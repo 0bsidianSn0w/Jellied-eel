@@ -24,6 +24,8 @@ pub enum Tap {
     NowPlaying,
     Row(usize),
     Side(usize),
+    /// The − or + of a line that has them.
+    Step(i32),
     Page(i32),
     Search,
     Settings,
@@ -67,6 +69,8 @@ pub struct Row {
     pub cover: Option<Art>,
     /// Something at the far right that can be tapped by itself.
     pub side: Option<Icon>,
+    /// How far along a setting is, 0 to 1. `right` goes between a − and a +.
+    pub step: Option<f32>,
     pub on: bool,
 }
 
@@ -170,6 +174,21 @@ impl Ui<'_> {
         84.0
     }
 
+    /// A round − or +, faint when it can go no further.
+    fn step(&mut self, x: f32, y: f32, plus: bool, can: bool) {
+        let g = if can { INK } else { FAINT };
+        if self.look == Look::Marble {
+            self.c.ring(x, y, 29.0, 1.4, g);
+            self.c.ring(x, y, 25.0, 1.0, FAINT);
+        } else {
+            self.c.ring(x, y, 28.0, 1.6, g);
+        }
+        self.c.rect(x - 10.0, y - 1.5, 21.0, 3.0, g);
+        if plus {
+            self.c.rect(x - 1.0, y - 10.0, 3.0, 21.0, g);
+        }
+    }
+
     /// A list, for everything from albums to settings. Gives back how many lines fit.
     pub fn list(&mut self, title: &str, tab: Option<usize>, rows: &[Row], from: usize, empty: &str, search: Option<&str>, now: Option<&Playing>) -> (Hits, usize) {
         let l = self.look;
@@ -213,6 +232,9 @@ impl Ui<'_> {
             }
         }
         for (i, r) in rows.iter().enumerate().skip(from).take(per) {
+            // The line itself goes under whatever is on it.
+            let tall = if r.step.is_some() { 92.0 } else { tall };
+            hits.push(([0.0, y, w, tall], Tap::Row(i)));
             let mut x = M + 4.0;
             if let Some(a) = &r.cover {
                 self.art(a, &r.title, [x, y + 10.0, 58.0], false);
@@ -227,7 +249,16 @@ impl Ui<'_> {
                 draw_icon(self.c, Icon::Check, right - 12.0, y + tall / 2.0, 12.0, INK);
                 right -= 38.0;
             }
-            if !r.right.is_empty() {
+            if let Some(v) = r.step {
+                let (cy, plus) = (y + tall / 2.0, w - M - 32.0);
+                let minus = plus - 150.0;
+                self.step(minus, cy, false, v > 0.0);
+                self.step(plus, cy, true, v < 1.0);
+                self.text(l.title(26.0), plus - 75.0, cy + 9.0, Align::Center, INK, &r.right);
+                hits.push(([minus - 45.0, y, 120.0, tall], Tap::Step(-1)));
+                hits.push(([plus - 75.0, y, w - plus + 75.0, tall], Tap::Step(1)));
+                right = minus - 45.0;
+            } else if !r.right.is_empty() {
                 let t = l.body(18.0);
                 let s = self.c.fit(self.f, t, &r.right, 210.0);
                 self.text(t, right, y + tall / 2.0 + 6.0, Align::Right, SOFT, &s);
@@ -240,7 +271,6 @@ impl Ui<'_> {
                 self.fitted(t, x, y + 35.0, Align::Left, INK, &r.title, right - x);
                 self.fitted(l.credit(17.5), x, y + 59.0, Align::Left, SOFT, &r.sub, right - x);
             }
-            hits.push(([0.0, y, w, tall], Tap::Row(i)));
             y += tall;
             l.divider(self.c, M, y, w - M * 2.0);
         }
