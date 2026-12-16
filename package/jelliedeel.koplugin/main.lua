@@ -80,6 +80,7 @@ end
 
 function JelliedEel:updateFooter()
     UIManager:unschedule(self.look_again)
+    if self.closed then return end
     local footer = self.ui.view and self.ui.view.footer
     if not footer or not footer.addAdditionalFooterContent then return end
     local text
@@ -111,6 +112,7 @@ function JelliedEel:onResume() UIManager:scheduleIn(2, self.look_again) end
 function JelliedEel:onSuspend() UIManager:unschedule(self.look_again) end
 
 function JelliedEel:onCloseWidget()
+    self.closed = true
     UIManager:unschedule(self.look_again)
     if self.in_footer then
         self.ui.view.footer:removeAdditionalFooterContent(self.footer)

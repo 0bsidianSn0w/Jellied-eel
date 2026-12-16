@@ -3,7 +3,8 @@
 set -eu
 cd "$(dirname "$0")"
 target=armv7-unknown-linux-musleabihf
-cargo build --release --target $target
+# Without these, the paths of whoever builds it, user name and all, end up in the program.
+cargo build --release --target $target --config "target.$target.rustflags=['--remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=/cargo', '--remap-path-prefix=$(rustc --print sysroot)=/rust', '--remap-path-prefix=$HOME=/home']"
 cargo build
 rm -rf build dist
 root=build/kpm
@@ -43,4 +44,34 @@ mkdir -p $usb/documents $usb/jellied-eel/app $usb/jellied-eel/certificates $usb/
 cp "$root/scriptlets/Jellied Eel.sh" $usb/documents/
 cp -r $root/bin $root/BUILD $root/launch.sh $root/koreader.sh $root/jelliedeel.koplugin $root/README.txt $root/licences $usb/jellied-eel/app/
 (cd $usb && bsdtar -a -cf "../../dist/jellied-eel_${version}_usb.zip" *)
-ls -l dist
+
+# A KPM repository, ready to be put on any web server, such as GitHub Pages.
+repo=dist/repository
+mkdir -p $repo/packages
+cp "dist/jellied-eel_${version}.kpkg" $repo/packages/
+sed "s/@VERSION@/$version/" package/repository/index.html > $repo/index.html
+: > $repo/.nojekyll
+cat > $repo/manifest.v2.json <<M
+{
+  "manifest_version": 2,
+  "id": "jellied-eel-repository",
+  "name": "Jellied Eel",
+  "description": "Music and audiobooks for jailbroken Kindles.",
+  "packages": {
+    "jellied-eel": {
+      "name": "Jellied Eel",
+      "author": "awkgnu",
+      "description": "Music and audiobooks from Jellyfin, Navidrome, Audiobookshelf or your own files.",
+      "artifacts": [
+        {
+          "url": "packages/jellied-eel_${version}.kpkg",
+          "version": [$(echo "$version" | tr . ,)],
+          "dependencies": [],
+          "supported_platforms": ["kindle5", "kindlepw2", "kindlehf"]
+        }
+      ]
+    }
+  }
+}
+M
+ls -l dist $repo

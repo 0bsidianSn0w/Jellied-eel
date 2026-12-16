@@ -1072,6 +1072,11 @@ fn books_on_the_home_screen_and_control_from_outside() {
     let made = std::fs::read_to_string(&entries()[0]).unwrap();
     let id = made.split("open ").nth(1).unwrap().split_whitespace().next().unwrap().to_string();
 
+    // Uninstalling takes them all, and they're back once it's installed again.
+    std::fs::remove_dir_all(&shelf).unwrap();
+    choose(&mut h, 1);
+    h.until("the entry again", |_| entries().len() == 1);
+
     // KOReader sees it, and can control it with nothing on the screen.
     h.app.hidden = true;
     let books: Value = serde_json::from_str(&ask(&mut h, "books")).unwrap();

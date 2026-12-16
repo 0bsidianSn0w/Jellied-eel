@@ -103,6 +103,10 @@ pub fn keeper(docs: PathBuf, covers: PathBuf, hub: Arc<Hub>, mut made: BTreeSet<
             continue;
         }
         let dir = docs.join(FOLDER);
+        // Uninstalling takes the whole folder. That isn't the owner deleting books one by one.
+        if !dir.is_dir() {
+            made.clear();
+        }
         let keys: BTreeSet<String> = want.iter().map(key_of).collect();
         made.retain(|(k, name)| {
             let stay = keys.contains(k);

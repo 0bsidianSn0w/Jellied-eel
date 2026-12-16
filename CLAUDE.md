@@ -5,6 +5,8 @@ Music and audiobook client for jailbroken Kindles. Rust, plus one small C helper
 - **Test device:** J9G29R. That is the Kindle Basic 10th gen (KT4, 600x800, 167 ppi), not the PW4.
 - `cargo test` covers servers, storage guard, certificates, sound and the app (driven by taps).
   `./package.sh` cross-builds and packs into `dist/`.
+- `jellied-eel ctl COMMAND` controls a running copy (`status`, `books`, `toggle`, `play ID`, …). The
+  KOReader plugin uses it.
 - One thread owns `App`. Anything slow runs elsewhere and sends a `Msg`.
 - Every write to the USB drive goes through `store.rs`, which must never eat into the reserve.
 - `mixersink` is silent for anything but S16LE 44.1 kHz stereo, and plays happily with no
@@ -33,6 +35,14 @@ Music and audiobook client for jailbroken Kindles. Rust, plus one small C helper
   the socket. Going Home kills the script with `-9`, but not the app.
 - Writing to a `.sh` in `documents` takes it out of the library for about 15 seconds.
 - KPM 0.2.2 refuses a path to a `.kpkg`; it needs a repository with a `manifest.v2.json`.
+- Everything it asks of the firmware works as `framework`, so it steps down from root (`step_down`).
+  KOReader does need root, so `handover` keeps it.
+- The mixer takes sound in gulps of a second or more, so a command kills the sound helper (`Cut`)
+  rather than waiting for a write to finish.
+- The Kindle's bar takes 56 of the 800 lines. Check pages at that height too:
+  `JELLIED_EEL_HEIGHT=744 jellied-eel mockups DIR`.
+- The emulator boots with `preventScreenSaver` 1, which makes it ignore the power button; set it to 0.
+  It plays sound at about a third of the real speed.
 
 ## Virtual Kindle
 

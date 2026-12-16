@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jellied Eel for Kindle</title>
+<style>
+  body { font: 18px/1.5 Georgia, serif; max-width: 38em; margin: 3em auto; padding: 0 1em; color: #111; background: #fff }
+  h1 { font-weight: normal; letter-spacing: .06em }
+  pre { border: 1px solid #111; padding: .8em; overflow-x: auto; font-size: 15px }
+</style>
+<h1>Jellied Eel</h1>
+<p>Music and audiobooks for jailbroken Kindles, from Jellyfin, Navidrome, Audiobookshelf or your own files.</p>
+<p>In a terminal on the Kindle, with KPM installed:</p>
+<pre>/var/local/kmc/bin/kpm add-repo <span id="here">(this page's address)/</span>manifest.v2.json
+/var/local/kmc/bin/kpm update
+/var/local/kmc/bin/kpm install jellied-eel</pre>
+<p>Then open Jellied Eel from the Kindle's library. Version @VERSION@.</p>
+<script>document.getElementById("here").textContent = new URL(".", location.href).href</script>
+</html>

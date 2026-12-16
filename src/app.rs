@@ -1291,7 +1291,7 @@ impl App {
                     row("Kindle's own top bar", bar.into(), false),
                     row("Look for new music and books", String::new(), false),
                     row("Books on the Kindle home screen", Self::HOMES.iter().find(|h| h.0 == self.conf.home).map_or("", |h| h.1).into(), false),
-                    row("Exit to the Kindle home screen", String::new(), false),
+                    row(if self.guest { "Back to KOReader" } else { "Exit to the Kindle home screen" }, String::new(), false),
                 ];
                 ("Settings".into(), r)
             }
@@ -1597,7 +1597,7 @@ impl App {
             }
             Page::Ask(a) => {
                 let (t, big, lines, buttons) = match a {
-                    Ask::Exit if self.busy() => ("Exit", "Keep playing?", vec!["Jellied Eel can carry on in the background. Open it again from your library to get back to it.".to_string()], vec!["Keep playing", "Stop and exit", "Stay here"]),
+                    Ask::Exit if self.busy() => ("Exit", "Keep playing?", vec![format!("Jellied Eel can carry on in the background. Open it again from {} to get back to it.", if self.guest { "KOReader" } else { "your library" })], vec!["Keep playing", "Stop and exit", "Stay here"]),
                     Ask::Exit => ("Exit", "Finish downloading?", vec!["Downloads can carry on in the background. If you stop now, they pick up where they left off next time.".into()], vec!["Keep downloading", "Stop and exit", "Stay here"]),
                     Ask::Delete(i, n) => ("Delete", i.title.as_str(), vec![format!("This frees {}. {}", bytes(*n), "It stays on your server.")], vec!["Delete from this Kindle", "Cancel"]),
                     Ask::Forget(_, name) => ("Remove server", name.as_str(), vec!["Jellied Eel will forget this server and your sign-in. Anything you kept stays on this Kindle.".into()], vec!["Remove", "Cancel"]),

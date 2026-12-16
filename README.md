@@ -5,7 +5,7 @@ Audiobookshelf, or your own files. It streams, and it keeps things for listening
 
 ![The three themes](docs/mockups/all-marble.png)
 
-**It runs on the real firmware of a Kindle Basic (10th generation) in an emulator, but not yet on a real Kindle.** See [What has been tested](#what-has-been-tested).
+**It runs on a real Kindle Basic (10th generation), with Bluetooth headphones.** See [What has been tested](#what-has-been-tested).
 
 ## What it does
 
@@ -18,6 +18,25 @@ Audiobookshelf, or your own files. It streams, and it keeps things for listening
 - Pauses and steps back when your headphones disconnect.
 - **Exit** is in the corner of every main page and goes to the Kindle home screen. If something is
   playing, you can leave it playing; opening Jellied Eel again brings it back.
+
+- Shows the Kindle's own bar along the top, unless you hide it in Settings.
+- Runs as the Kindle's ordinary user, `framework`. If it's started as root, it steps down first.
+
+## Books on the Kindle home screen
+
+Settings, "Books on the Kindle home screen", puts audiobooks in the Kindle's library with their own
+covers: those you've started, or those you've kept as well, up to 30. Opening one carries on
+where you were. Deleting one there only takes away the entry. It's off until you choose.
+
+The Kindle files them as documents, so they don't show under its Audiobooks filter.
+
+## KOReader
+
+If KOReader is installed, opening Jellied Eel after installing it adds a plugin. Restart KOReader
+and it's under Tools, Jellied Eel: play, skip, change chapter or volume, and pick an audiobook, all
+while reading. What's playing shows in KOReader's status bar, and play, skip and open can be given
+gestures. "Open Jellied Eel" closes KOReader first, because the two can't share the screen, and
+opens it again afterwards.
 
 ## Space
 
@@ -38,9 +57,11 @@ There's no setting to accept any certificate, and nothing is sent until one has 
 
 ## Installing
 
-Needs a jailbroken Kindle. `./package.sh` makes both of these in `dist/`:
+Needs a jailbroken Kindle. `./package.sh` makes these in `dist/`:
 
-- `jellied-eel_VERSION.kpkg` for KPM. KPM 0.2.2 installs only from a repository, not from a file.
+- `repository/`, a KPM repository to put on a web server. KPM installs only from a repository, not
+  from a file. On the Kindle: `kpm add-repo ADDRESS/manifest.v2.json`, `kpm update`, then
+  `kpm install jellied-eel`. It replaces a copy installed over USB and keeps its settings.
 - `jellied-eel_VERSION_usb.zip`: unpack onto the USB drive, eject, and open Jellied Eel from the
   library.
 
@@ -73,11 +94,16 @@ USB package, signing in over http and over https with a home-made certificate, s
 book and playing it offline, refusing a download when the Kindle is full, playing for eight minutes
 with the screen off, coming back to the front, and Exit. With the jailbreak's own KPM (0.2.2) and a
 repository on the same computer: installing, opening from the Kindle's library, going to the home
-screen and back, upgrading while playing, and removing.
+screen and back, upgrading while playing, and removing. Running without root, including keeping
+awake with the screen off, and audiobooks in the library.
 
-Not tested: Bluetooth headphones (the emulator has none, so they were faked), the pairing window,
-real e-ink, battery use, and any other Kindle model, including all the
-older soft-float ones.
+On a real Kindle Basic (10th generation): opening from the library, the three themes, pairing
+headphones, and playing for about five minutes with the screen off.
+
+The KOReader plugin has been run only against stand-ins for KOReader, not KOReader itself.
+
+Not tested: an hour or more with the screen off, battery use, and any other Kindle model, including
+all the older soft-float ones.
 
 ## Working on it
 
