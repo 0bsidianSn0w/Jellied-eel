@@ -1,6 +1,6 @@
 # Jellied Eel
 
-Music and audiobook client for jailbroken Kindles. Rust, plus one small C helper. See README.md.
+Music and audiobook client for jailbroken Kindles. Rust, plus one small C helper. See README.md, USAGE.md and DEVELOPMENT.md.
 
 - **Test device:** J9G29R. That is the Kindle Basic 10th gen (KT4, 600x800, 167 ppi), not the PW4.
 - `cargo test` covers servers, storage guard, certificates, sound and the app (driven by taps).
