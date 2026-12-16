@@ -60,8 +60,15 @@ There's no setting to accept any certificate, and nothing is sent until one has 
 Needs a jailbroken Kindle. `./package.sh` makes these in `dist/`:
 
 - `repository/`, a KPM repository to put on a web server. KPM installs only from a repository, not
-  from a file. On the Kindle: `kpm add-repo https://0bsidiansn0w.github.io/Jellied-eel/manifest.v2.json`,
-  `kpm update`, then `kpm install jellied-eel`. It replaces a copy installed over USB and keeps its settings.
+  from a file. Over SSH or in kterm on the Kindle, with the full path, because plain `kpm` isn't found:
+
+  ```sh
+  /var/local/kmc/bin/kpm add-repo https://0bsidiansn0w.github.io/Jellied-eel/manifest.v2.json
+  /var/local/kmc/bin/kpm update
+  /var/local/kmc/bin/kpm install jellied-eel
+  ```
+
+  It replaces a copy installed over USB and keeps its settings.
 - `jellied-eel_VERSION_usb.zip`: unpack onto the USB drive, eject, and open Jellied Eel from the
   library.
 
