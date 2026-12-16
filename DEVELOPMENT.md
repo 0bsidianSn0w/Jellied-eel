@@ -58,8 +58,9 @@ not from a list of models.
 ## Publishing a new version
 
 1. Raise the version in `Cargo.toml`.
-2. Run `./package.sh`, then `tools/pages.sh`.
-3. Run `git push github main gh-pages`. GitHub Pages serves the `gh-pages` branch.
+2. Run `./package.sh`, then `git push github main`.
+3. In [ididathing](https://github.com/0bsidianSn0w/ididathing), run
+   `./publish.py ../jellied-eel/dist/jellied-eel_VERSION.kpkg`, then `./publish.py --push`.
 
 ## Security
 

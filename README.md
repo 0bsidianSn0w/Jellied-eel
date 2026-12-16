@@ -36,7 +36,7 @@ Add as many servers as you like. [How to add one](USAGE.md#adding-a-server)
 You need a jailbroken Kindle with KPM. Over SSH or in kterm on the Kindle:
 
 ```sh
-/var/local/kmc/bin/kpm add-repo https://0bsidiansn0w.github.io/Jellied-eel/manifest.v2.json
+/var/local/kmc/bin/kpm add-repo https://0bsidiansn0w.github.io/ididathing/manifest.v2.json
 /var/local/kmc/bin/kpm update
 /var/local/kmc/bin/kpm install jellied-eel
 ```

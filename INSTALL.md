@@ -17,7 +17,7 @@ KPM is the package manager that comes with current jailbreaks. Turn Wi-Fi on, th
 Kindle**, over SSH or in kterm:
 
 ```sh
-/var/local/kmc/bin/kpm add-repo https://0bsidiansn0w.github.io/Jellied-eel/manifest.v2.json
+/var/local/kmc/bin/kpm add-repo https://0bsidiansn0w.github.io/ididathing/manifest.v2.json
 /var/local/kmc/bin/kpm update
 /var/local/kmc/bin/kpm install jellied-eel
 ```
@@ -25,8 +25,7 @@ Kindle**, over SSH or in kterm:
 Open **Jellied Eel** from your library.
 
 - Use the full path. Plain `kpm` may not be found.
-- The address starts with a zero, and `Jellied-eel` in it has a capital J. The package name at the end is
-  all lower case.
+- The address starts with a zero, and everything in it is lower case.
 - `add-repo` is reported not to work from the Kindle's search bar, because the bar refuses web addresses.
 
 ## Over USB
@@ -46,6 +45,15 @@ Installing with KPM later replaces this copy and keeps your settings and downloa
 ```
 
 This fetches the newest version and keeps your settings, sign-ins and downloads.
+
+If you installed it before it moved to [ididathing](https://github.com/0bsidianSn0w/ididathing), run these
+first. The old address no longer works.
+
+```sh
+/var/local/kmc/bin/kpm remove-repo jellied-eel
+/var/local/kmc/bin/kpm add-repo https://0bsidiansn0w.github.io/ididathing/manifest.v2.json
+/var/local/kmc/bin/kpm update
+```
 
 ## Removing it
 
