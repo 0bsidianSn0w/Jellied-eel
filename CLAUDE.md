@@ -35,6 +35,8 @@ Music and audiobook client for jailbroken Kindles. Rust, plus one small C helper
   the socket. Going Home kills the script with `-9`, but not the app.
 - Writing to a `.sh` in `documents` takes it out of the library for about 15 seconds.
 - KPM 0.2.2 refuses a path to a `.kpkg`; it needs a repository with a `manifest.v2.json`.
+- KPM's "Could not find artifact for given target" means the package isn't in its index: a name spelled
+  differently (it's case-sensitive), or `supported_platforms` without this KPM's platform. Ours is null.
 - Everything it asks of the firmware works as `framework`, so it steps down from root (`step_down`).
   KOReader does need root, so `handover` keeps it.
 - The mixer takes sound in gulps of a second or more, so a command kills the sound helper (`Cut`)

@@ -26,6 +26,8 @@ cp assets/fonts/*OFL* $root/licences/
 cargo metadata --format-version 1 --filter-platform $target | python3 -I tools/licences.py > $root/licences/libraries.txt
 cat $root/bin/* $root/jelliedeel.koplugin/* | sha256sum | cut -c1-16 > $root/BUILD
 awk -v icon="$(base64 -w0 build/icon.png)" '{ i = index($0, "@ICON@"); if (i) $0 = substr($0, 1, i - 1) icon; print }' package/scriptlet.sh > "$root/scriptlets/Jellied Eel.sh"
+# No list of platforms means all of them, as KPM's own helper does it. KPM leaves out a package
+# whose list it doesn't match without a word, and then "could not find artifact for given target".
 cat > $root/manifest.json <<M
 {
   "manifest_version": 2,
@@ -35,7 +37,7 @@ cat > $root/manifest.json <<M
   "description": "Music and audiobooks from Jellyfin, Navidrome, Audiobookshelf or your own files.",
   "version": [$(echo "$version" | tr . ,)],
   "dependencies": [],
-  "supported_platforms": ["kindle5", "kindlepw2", "kindlehf"]
+  "supported_platforms": null
 }
 M
 chmod 755 $root/*.sh $root/bin/* "$root/scriptlets/Jellied Eel.sh"
@@ -56,7 +58,7 @@ sed "s/@VERSION@/$version/" package/repository/index.html > $repo/index.html
 cat > $repo/manifest.v2.json <<M
 {
   "manifest_version": 2,
-  "id": "jellied-eel-repository",
+  "id": "jellied-eel",
   "name": "Jellied Eel",
   "description": "Music and audiobooks for jailbroken Kindles.",
   "packages": {
@@ -69,7 +71,7 @@ cat > $repo/manifest.v2.json <<M
           "url": "packages/jellied-eel_${version}.kpkg",
           "version": [$(echo "$version" | tr . ,)],
           "dependencies": [],
-          "supported_platforms": ["kindle5", "kindlepw2", "kindlehf"]
+          "supported_platforms": null
         }
       ]
     }

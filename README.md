@@ -68,6 +68,9 @@ Needs a jailbroken Kindle. `./package.sh` makes these in `dist/`:
   /var/local/kmc/bin/kpm install jellied-eel
   ```
 
+  The name has to be exactly `jellied-eel`, in lower case. Anything else gives "Could not find
+  artifact for given target"; `/var/local/kmc/bin/kpm search jellied` shows whether KPM has it listed.
+
   It replaces a copy installed over USB and keeps its settings.
 - `jellied-eel_VERSION_usb.zip`: unpack onto the USB drive, eject, and open Jellied Eel from the
   library.
