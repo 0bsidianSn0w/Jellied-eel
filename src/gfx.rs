@@ -47,7 +47,11 @@ impl Fonts {
     fn get(&self, font: Font, bold: bool) -> &Face<'static> {
         let mut found = self.faces.iter().filter(|f| f.0 == font);
         let first = found.next().expect("font loaded");
-        if bold { &found.next().unwrap_or(first).2 } else { &first.2 }
+        if bold {
+            &found.next().unwrap_or(first).2
+        } else {
+            &first.2
+        }
     }
 }
 
@@ -277,9 +281,13 @@ impl Canvas {
         let chars: Vec<char> = s.chars().collect();
         let (mut lo, mut hi) = (0, chars.len());
         while lo < hi {
-            let mid = (lo + hi + 1) / 2;
+            let mid = (lo + hi).div_ceil(2);
             let cut: String = chars[..mid].iter().collect::<String>().trim_end().to_string() + "…";
-            if self.width(fonts, t, &cut) <= max { lo = mid } else { hi = mid - 1 }
+            if self.width(fonts, t, &cut) <= max {
+                lo = mid
+            } else {
+                hi = mid - 1
+            }
         }
         chars[..lo].iter().collect::<String>().trim_end().to_string() + "…"
     }
@@ -330,7 +338,7 @@ impl Canvas {
 
     /// The finished frame in eight-bit grey.
     pub fn grey(&self) -> Vec<u8> {
-        self.map.data().chunks_exact(4).map(|p| p[0]).collect()
+        self.map.data().iter().step_by(4).copied().collect()
     }
 }
 

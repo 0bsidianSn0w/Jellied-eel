@@ -48,7 +48,11 @@ fn run(cmd: &[String], input: OwnedFd, mut line: UnixStream) -> Option<u32> {
     let _ = line.set_read_timeout(Some(Duration::from_millis(200)));
     while matches!(c.try_wait(), Ok(None)) {
         match line.read(&mut [0]) {
-            Err(e) if matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut | std::io::ErrorKind::Interrupted) => {}
+            Err(e)
+                if matches!(
+                    e.kind(),
+                    std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut | std::io::ErrorKind::Interrupted
+                ) => {}
             _ => {
                 let _ = c.kill();
                 let _ = c.wait();
@@ -219,7 +223,10 @@ impl Sink {
     }
 
     pub fn write(&mut self, b: &[u8]) -> Result<(), String> {
-        self.pipe.as_mut().and_then(|p| p.write_all(b).ok()).ok_or("The sound output stopped. Are your headphones still connected?".into())
+        self.pipe
+            .as_mut()
+            .and_then(|p| p.write_all(b).ok())
+            .ok_or("The sound output stopped. Are your headphones still connected?".into())
     }
 
     /// Lets what has been sent play out.

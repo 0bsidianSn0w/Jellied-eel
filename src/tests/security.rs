@@ -20,17 +20,38 @@ fn unencrypted_only_once_agreed_to() {
         assert_eq!(Server::sign_in(&j, "k", "s", &Trust::default()).unwrap_err(), UNREACHABLE);
     }
     let log = f.log.lock().unwrap();
-    assert!(log.iter().filter(|(m, ..)| m == "GET" || m == "POST").all(|(m, p, b)| m == "GET" && p == "/" && b.is_empty()), "only a bare question was sent");
+    assert!(
+        log.iter().filter(|(m, ..)| m == "GET" || m == "POST").all(|(m, p, b)| m == "GET" && p == "/" && b.is_empty()),
+        "only a bare question was sent"
+    );
 }
 
 fn account(brand: Brand, url: &str) -> Account {
     let none = String::new;
-    Account { key: "k".into(), brand, name: none(), url: url.into(), user: "me".into(), user_id: "u".into(), token: "secret".into(), extra: none(), pin: none() }
+    Account {
+        key: "k".into(),
+        brand,
+        name: none(),
+        url: url.into(),
+        user: "me".into(),
+        user_id: "u".into(),
+        token: "secret".into(),
+        extra: none(),
+        pin: none(),
+    }
 }
 
 #[test]
 fn a_path_from_a_server_cannot_change_the_host() {
-    let track = |id: &str| Track { id: id.into(), title: String::new(), by: String::new(), secs: 1.0, start: 0.0, size: 1, ext: "mp3".into() };
+    let track = |id: &str| Track {
+        id: id.into(),
+        title: String::new(),
+        by: String::new(),
+        secs: 1.0,
+        start: 0.0,
+        size: 1,
+        ext: "mp3".into(),
+    };
     for brand in [Brand::Audiobookshelf, Brand::Jellyfin, Brand::Subsonic] {
         let s = Server::new(account(brand, "https://books.home"), &Trust::default());
         for id in ["@example.com/x", ".example.com/x", ":80@example.com/", "//example.com/x", "x?a=b#c", "../../x"] {
@@ -47,7 +68,12 @@ fn sends_on(dir: &Path, to: String) -> String {
     let chain = vec![CertificateDer::from_pem_file(dir.join("r.pem")).unwrap()];
     let key = PrivateKeyDer::from_pem_file(dir.join("r.key")).unwrap();
     let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
-    let conf = rustls::ServerConfig::builder_with_provider(provider).with_safe_default_protocol_versions().unwrap().with_no_client_auth().with_single_cert(chain, key).unwrap();
+    let conf = rustls::ServerConfig::builder_with_provider(provider)
+        .with_safe_default_protocol_versions()
+        .unwrap()
+        .with_no_client_auth()
+        .with_single_cert(chain, key)
+        .unwrap();
     let conf = Arc::new(conf);
     let l = TcpListener::bind("127.0.0.1:0").unwrap();
     let url = format!("https://localhost:{}", l.local_addr().unwrap().port());
@@ -55,7 +81,8 @@ fn sends_on(dir: &Path, to: String) -> String {
         for c in l.incoming().flatten() {
             let mut s = rustls::StreamOwned::new(rustls::ServerConnection::new(conf.clone()).unwrap(), c);
             if s.read(&mut [0; 4096]).unwrap_or(0) > 0 {
-                let _ = write!(s, "HTTP/1.1 302 Found\r\nLocation: {to}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+                let _ =
+                    write!(s, "HTTP/1.1 302 Found\r\nLocation: {to}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
                 s.conn.send_close_notify();
                 let _ = s.flush();
             }
@@ -91,7 +118,8 @@ fn a_sign_in_stays_with_its_server() {
     std::thread::spawn(move || {
         for mut c in l.incoming().flatten() {
             let _ = c.read(&mut [0; 4096]);
-            let _ = write!(c, "HTTP/1.1 302 Found\r\nLocation: {to}/x\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+            let _ =
+                write!(c, "HTTP/1.1 302 Found\r\nLocation: {to}/x\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
         }
     });
     let _ = Server::new(account(Brand::Audiobookshelf, &url), &Trust::default()).ping();
@@ -101,7 +129,11 @@ fn a_sign_in_stays_with_its_server() {
 #[test]
 fn absurd_answers_do_no_harm() {
     // A server that never gets past its first page.
-    let f = fake(|_| Answer::Json(json!({"subsonic-response": {"status": "ok", "albumList2": {"album": (0..500).map(|i| json!({"id": i, "duration": -5})).collect::<Vec<_>>()}}})));
+    let f = fake(|_| {
+        Answer::Json(
+            json!({"subsonic-response": {"status": "ok", "albumList2": {"album": (0..500).map(|i| json!({"id": i, "duration": -5})).collect::<Vec<_>>()}}}),
+        )
+    });
     let all = Server::new(account(Brand::Subsonic, &f.url), &Trust::default()).items(Kind::Album).unwrap();
     assert!(all.len() == 500 && all.iter().all(|i| i.secs == 0.0));
     // Sizes that would wrap round to something small, and so seem to fit.
@@ -128,7 +160,17 @@ fn damaged_files_are_survived() {
     };
     let mut crashes = HashMap::<String, usize>::new();
     let mut slowest = (0.0, String::new());
-    for (name, opts) in [("a.mp3", "-b:a 64k"), ("b.m4b", "-c:a aac -f mp4"), ("c.flac", ""), ("d.ogg", "-c:a libvorbis"), ("e.wav", ""), ("f.m4a", "-c:a alac"), ("g.aac", "-c:a aac"), ("h.png", ""), ("i.jpg", "")] {
+    for (name, opts) in [
+        ("a.mp3", "-b:a 64k"),
+        ("b.m4b", "-c:a aac -f mp4"),
+        ("c.flac", ""),
+        ("d.ogg", "-c:a libvorbis"),
+        ("e.wav", ""),
+        ("f.m4a", "-c:a alac"),
+        ("g.aac", "-c:a aac"),
+        ("h.png", ""),
+        ("i.jpg", ""),
+    ] {
         let picture = name.ends_with("png") || name.ends_with("jpg");
         let good = if picture {
             let mut out = std::io::Cursor::new(vec![]);

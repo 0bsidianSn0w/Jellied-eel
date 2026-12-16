@@ -58,6 +58,9 @@ struct State {
     cancel: Option<(String, String)>,
 }
 
+/// Gives the address of one file of an item, and the connection to ask for it on.
+pub type Find<'a> = dyn Fn(&Item, usize, &Detail) -> Option<(Net, Req)> + 'a;
+
 pub struct Store {
     root: PathBuf,
     disk: Disk,
@@ -69,7 +72,8 @@ pub struct Store {
 /// Server ids become folder names, so only harmless characters get through. The hash keeps
 /// two different ids from landing in the same folder.
 pub fn safe(id: &str) -> String {
-    let clean: String = id.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' { c } else { '_' }).take(40).collect();
+    let clean: String =
+        id.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' { c } else { '_' }).take(40).collect();
     let h = id.bytes().fold(0xcbf29ce484222325u64, |h, b| (h ^ b as u64).wrapping_mul(0x100000001b3));
     format!("{clean}-{:08x}", h as u32)
 }
@@ -80,7 +84,9 @@ impl Store {
         let mut kept = Vec::new();
         for server in fs::read_dir(root).into_iter().flatten().flatten() {
             for item in fs::read_dir(server.path()).into_iter().flatten().flatten() {
-                if let Some(k) = fs::read(item.path().join("item.json")).ok().and_then(|b| serde_json::from_slice::<Kept>(&b).ok()) {
+                if let Some(k) =
+                    fs::read(item.path().join("item.json")).ok().and_then(|b| serde_json::from_slice::<Kept>(&b).ok())
+                {
                     kept.push(k);
                 }
             }
@@ -187,7 +193,9 @@ impl Store {
         let f = self.dir(&k.item).join("item.json");
         let tmp = part_of(&f);
         let body = serde_json::to_vec(k).map_err(|e| e.to_string())?;
-        fs::write(&tmp, body).and_then(|_| fs::rename(&tmp, &f)).map_err(|_| "Can't write to the Kindle's storage.".into())
+        fs::write(&tmp, body)
+            .and_then(|_| fs::rename(&tmp, &f))
+            .map_err(|_| "Can't write to the Kindle's storage.".into())
     }
 
     pub fn delete(&self, server: &str, id: &str) -> Res<()> {
@@ -226,7 +234,7 @@ impl Store {
 
     /// Fetches the next waiting file. `Ok(false)` when there is nothing to do.
     /// `find` gives the address for a track and the connection to use.
-    pub fn fetch_one(&self, find: &dyn Fn(&Item, usize, &Detail) -> Option<(Net, Req)>) -> Res<bool> {
+    pub fn fetch_one(&self, find: &Find) -> Res<bool> {
         let (k, n) = {
             let mut s = self.state.lock().unwrap();
             s.cancel = None;
@@ -357,5 +365,9 @@ fn part_of(p: &Path) -> PathBuf {
 }
 
 fn safe_ext(e: &str) -> &str {
-    if !e.is_empty() && e.len() <= 5 && e.bytes().all(|b| b.is_ascii_alphanumeric()) { e } else { "bin" }
+    if !e.is_empty() && e.len() <= 5 && e.bytes().all(|b| b.is_ascii_alphanumeric()) {
+        e
+    } else {
+        "bin"
+    }
 }

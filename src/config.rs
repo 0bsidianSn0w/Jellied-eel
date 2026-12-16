@@ -53,7 +53,19 @@ pub struct Place {
 
 impl Default for Config {
     fn default() -> Self {
-        Config { look: "marble".into(), accounts: vec![], reserve: None, speed: 1.0, volume: 0.7, bar: true, places: BTreeMap::new(), home: Home::Off, on_home: BTreeSet::new(), off_home: BTreeSet::new(), file: PathBuf::new() }
+        Config {
+            look: "marble".into(),
+            accounts: vec![],
+            reserve: None,
+            speed: 1.0,
+            volume: 0.7,
+            bar: true,
+            places: BTreeMap::new(),
+            home: Home::Off,
+            on_home: BTreeSet::new(),
+            off_home: BTreeSet::new(),
+            file: PathBuf::new(),
+        }
     }
 }
 

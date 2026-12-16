@@ -3,6 +3,7 @@
 use crate::gfx::*;
 use crate::look::*;
 use crate::screens::*;
+use std::f32::consts::TAU;
 use std::path::Path;
 
 fn hash(x: i32, y: i32) -> f32 {
@@ -93,18 +94,26 @@ fn cover(kind: usize) -> Image {
                 4 => {
                     let d = ((x - 0.56).powi(2) + (y - 0.42).powi(2)).sqrt();
                     let base = 0.60 + 0.16 * clouds(x * 4.0, y * 10.0) + 0.22 * smooth(0.30, 0.29, d);
-                    if y > 0.80 + 0.03 * noise(x * 6.0, 1.0) { 0.12 + 0.1 * noise(x * 60.0, y * 60.0) } else { base }
+                    if y > 0.80 + 0.03 * noise(x * 6.0, 1.0) {
+                        0.12 + 0.1 * noise(x * 60.0, y * 60.0)
+                    } else {
+                        base
+                    }
                 }
                 // Night, with stars turning about the pole.
                 _ => {
                     let (dx, dy) = (x - 0.5, y - 0.72);
                     let (r, a) = ((dx * dx + dy * dy).sqrt(), dy.atan2(dx));
                     let ring = (r * 72.0).floor();
-                    let from = hash(ring as i32, 5) * 6.28;
-                    let on = ((a - from).rem_euclid(6.283)) < 0.5 + hash(ring as i32, 9) * 1.3;
+                    let from = hash(ring as i32, 5) * TAU;
+                    let on = ((a - from).rem_euclid(TAU)) < 0.5 + hash(ring as i32, 9) * 1.3;
                     let line = smooth(0.5, 0.2, ((r * 72.0).fract() - 0.5).abs());
                     let hill = 0.80 - 0.10 * clouds(x * 3.0, 2.0);
-                    if y > hill { 0.03 } else { 0.12 + 0.14 * y + if on { line * (0.35 + 0.5 * hash(ring as i32, 2)) } else { 0.0 } }
+                    if y > hill {
+                        0.03
+                    } else {
+                        0.12 + 0.14 * y + if on { line * (0.35 + 0.5 * hash(ring as i32, 2)) } else { 0.0 }
+                    }
                 }
             };
             px.push((v.clamp(0.0, 1.0) * 255.0) as u8);
@@ -133,7 +142,12 @@ fn branch(img: &mut Image, x: f32, y: f32, a: f32, len: f32, thick: f32, depth: 
         for dy in -r..=r {
             for dx in -r..=r {
                 let (px, py) = ((x * n) as i32 + dx, (y * n) as i32 + dy);
-                if (dx * dx + dy * dy) as f32 <= t * t + 0.4 && px >= 0 && py >= 0 && px < img.w as i32 && py < img.h as i32 {
+                if (dx * dx + dy * dy) as f32 <= t * t + 0.4
+                    && px >= 0
+                    && py >= 0
+                    && px < img.w as i32
+                    && py < img.h as i32
+                {
                     img.px[py as usize * img.w + px as usize] = 20;
                 }
             }

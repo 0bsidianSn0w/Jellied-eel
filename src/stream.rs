@@ -96,7 +96,8 @@ fn pump(shared: &(Mutex<Buf>, Condvar), net: &Net, req: &Req) {
                 bell.notify_all();
             } else {
                 // Waits longer each time, but wakes at once if the stream is closed.
-                let _ = bell.wait_timeout_while(b, Duration::from_millis(400 << *tries), |b| !b.closed && b.turn == turn);
+                let _ =
+                    bell.wait_timeout_while(b, Duration::from_millis(400 << *tries), |b| !b.closed && b.turn == turn);
             }
         };
         let mut src = match net.open(req, from) {
@@ -107,7 +108,9 @@ fn pump(shared: &(Mutex<Buf>, Condvar), net: &Net, req: &Req) {
             }
         };
         // A server that can't start partway sends it all; step over what isn't wanted.
-        if src.from < from && io::copy(&mut (&mut src.body).take(from - src.from), &mut io::sink()).unwrap_or(0) < from - src.from {
+        if src.from < from
+            && io::copy(&mut (&mut src.body).take(from - src.from), &mut io::sink()).unwrap_or(0) < from - src.from
+        {
             fail(&mut tries, "The connection dropped.".into());
             continue;
         }
@@ -198,7 +201,9 @@ impl Seek for Stream {
         let p = match to {
             SeekFrom::Start(n) => n as i128,
             SeekFrom::Current(n) => self.pos as i128 + n as i128,
-            SeekFrom::End(n) => self.total.ok_or_else(|| io::Error::other("the length isn't known"))? as i128 + n as i128,
+            SeekFrom::End(n) => {
+                self.total.ok_or_else(|| io::Error::other("the length isn't known"))? as i128 + n as i128
+            }
         };
         self.pos = u64::try_from(p).map_err(|_| io::Error::other("before the start"))?;
         Ok(self.pos)

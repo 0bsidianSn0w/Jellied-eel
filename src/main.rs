@@ -36,8 +36,14 @@ fn main() {
             kindle::let_go_of_everything();
             window::handover()
         }
-        Some("open") => args.get(2).and_then(|k| shelf::unhex(k)).ok_or("That isn't a book.".into()).and_then(|k| start(window::Start::Open(k))),
-        Some("ctl") => window::ask(&args[2..].join(" ")).map(|r| println!("{r}")).ok_or("Jellied Eel isn't running.".into()),
+        Some("open") => args
+            .get(2)
+            .and_then(|k| shelf::unhex(k))
+            .ok_or("That isn't a book.".into())
+            .and_then(|k| start(window::Start::Open(k))),
+        Some("ctl") => {
+            window::ask(&args[2..].join(" ")).map(|r| println!("{r}")).ok_or("Jellied Eel isn't running.".into())
+        }
         Some("icon") => mock::icon(std::path::Path::new(args.get(2).map_or("icon.png", |s| s))),
         Some("stop") => {
             window::stop();
@@ -47,7 +53,8 @@ fn main() {
             println!("{}", env!("CARGO_PKG_VERSION"));
             Ok(())
         }
-        _ => Err("usage: jellied-eel [background | handover | open ID | ctl COMMAND | stop | version | mockups [DIR]]".into()),
+        _ => Err("usage: jellied-eel [background | handover | open ID | ctl COMMAND | stop | version | mockups [DIR]]"
+            .into()),
     };
     if let Err(e) = result {
         eprintln!("jellied-eel: {e}");

@@ -65,7 +65,11 @@ impl Net {
         let mut a = self.go(|| b.call())?;
         Self::check(a.status().as_u16())?;
         // Big libraries are big answers; the default limit is 10 MB.
-        a.body_mut().with_config().limit(64 << 20).read_json().map_err(|_| "That address didn't answer like a media server.".to_string())
+        a.body_mut()
+            .with_config()
+            .limit(64 << 20)
+            .read_json()
+            .map_err(|_| "That address didn't answer like a media server.".to_string())
     }
 
     /// Sends JSON and reads JSON back, if there is any.
@@ -105,7 +109,9 @@ impl Net {
         Self::check(status)?;
         let from = if status == 206 { from } else { 0 };
         let range = a.headers().get("content-range").and_then(|v| v.to_str().ok());
-        if from > 0 && range.is_some_and(|v| !v.trim_start_matches("bytes").trim_start().starts_with(&format!("{from}-"))) {
+        if from > 0
+            && range.is_some_and(|v| !v.trim_start_matches("bytes").trim_start().starts_with(&format!("{from}-")))
+        {
             return Err("The server sent the wrong part of the file.".into());
         }
         let left = a.body().content_length();
@@ -132,7 +138,9 @@ fn words(e: ureq::Error) -> String {
         E::HostNotFound => "Can't find that server. Is Wi-Fi on?".into(),
         E::Timeout(_) => "The server took too long to answer.".into(),
         E::BadUri(_) => "That address doesn't look right.".into(),
-        E::RequireHttpsOnly(_) => "The server sent this Kindle to an address that isn't encrypted, so it stopped there.".into(),
+        E::RequireHttpsOnly(_) => {
+            "The server sent this Kindle to an address that isn't encrypted, so it stopped there.".into()
+        }
         _ => UNREACHABLE.into(),
     }
 }

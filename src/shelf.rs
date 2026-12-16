@@ -22,7 +22,7 @@ pub fn hex(s: &str) -> String {
 }
 
 pub fn unhex(s: &str) -> Option<String> {
-    if s.len() % 2 != 0 || !s.is_ascii() {
+    if !s.len().is_multiple_of(2) || !s.is_ascii() {
         return None;
     }
     let b: Option<Vec<u8>> = (0..s.len()).step_by(2).map(|i| u8::from_str_radix(&s[i..i + 2], 16).ok()).collect();
@@ -53,7 +53,11 @@ fn file_name(i: &Item) -> String {
 
 fn script(i: &Item, cover: Option<Vec<u8>>) -> String {
     // One line each, or a title could add commands of its own.
-    let line = |s: &str| s.chars().map(|c| if c.is_control() || c == '\u{2028}' || c == '\u{2029}' { ' ' } else { c }).collect::<String>();
+    let line = |s: &str| {
+        s.chars()
+            .map(|c| if c.is_control() || c == '\u{2028}' || c == '\u{2029}' { ' ' } else { c })
+            .collect::<String>()
+    };
     let icon = cover.map_or(String::new(), |c| format!("# Icon: data:image/png;base64,{}\n", base64(&c)));
     let id = hex(&key_of(i));
     format!(
@@ -92,7 +96,14 @@ fn remove(dir: &Path, name: &str) {
 
 /// Takes lists of what should be there, and makes it so. `made` is what was there last time,
 /// each as its key and file name.
-pub fn keeper(docs: PathBuf, covers: PathBuf, hub: Arc<Hub>, mut made: BTreeSet<(String, String)>, jobs: Receiver<Vec<Item>>, tx: Sender<Msg>) {
+pub fn keeper(
+    docs: PathBuf,
+    covers: PathBuf,
+    hub: Arc<Hub>,
+    mut made: BTreeSet<(String, String)>,
+    jobs: Receiver<Vec<Item>>,
+    tx: Sender<Msg>,
+) {
     while let Ok(mut want) = jobs.recv() {
         // Only the newest list matters.
         while let Ok(w) = jobs.try_recv() {
@@ -150,7 +161,17 @@ mod tests {
 
     #[test]
     fn a_title_cannot_become_a_command() {
-        let i = Item { server: "s".into(), id: "x'; reboot #".into(), kind: crate::servers::Kind::Book, title: "A\"$(reboot)`\nreboot\n'".into(), by: "B\r\nreboot".into(), reader: String::new(), secs: 0.0, size: 0, at: 0.0 };
+        let i = Item {
+            server: "s".into(),
+            id: "x'; reboot #".into(),
+            kind: crate::servers::Kind::Book,
+            title: "A\"$(reboot)`\nreboot\n'".into(),
+            by: "B\r\nreboot".into(),
+            reader: String::new(),
+            secs: 0.0,
+            size: 0,
+            at: 0.0,
+        };
         let s = script(&i, Some(vec![1, 2, 3, 4]));
         assert!(s.contains("base64,AQIDBA==\n"), "{s}");
         for l in s.lines().filter(|l| l.contains("reboot")) {

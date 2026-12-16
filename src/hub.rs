@@ -25,13 +25,32 @@ pub struct Hub {
 }
 
 impl Hub {
-    pub fn new(accounts: &[Account], store: Arc<Store>, trust: Trust, k: &Kindle, changed: impl Fn(Account) + Send + Sync + 'static) -> Arc<Hub> {
+    pub fn new(
+        accounts: &[Account],
+        store: Arc<Store>,
+        trust: Trust,
+        k: &Kindle,
+        changed: impl Fn(Account) + Send + Sync + 'static,
+    ) -> Arc<Hub> {
         let servers = accounts.iter().map(|a| Arc::new(Server::new(a.clone(), &trust))).collect();
-        Arc::new(Hub { servers: Mutex::new(servers), renewing: Mutex::new(()), store, trust, own: k.own.clone(), changed: Box::new(changed) })
+        Arc::new(Hub {
+            servers: Mutex::new(servers),
+            renewing: Mutex::new(()),
+            store,
+            trust,
+            own: k.own.clone(),
+            changed: Box::new(changed),
+        })
     }
 
     fn server(&self, key: &str) -> Res<Arc<Server>> {
-        self.servers.lock().unwrap().iter().find(|s| s.acc.key == key).cloned().ok_or("Its server has been removed.".into())
+        self.servers
+            .lock()
+            .unwrap()
+            .iter()
+            .find(|s| s.acc.key == key)
+            .cloned()
+            .ok_or("Its server has been removed.".into())
     }
 
     pub fn put(&self, a: Account) {
@@ -74,7 +93,9 @@ impl Hub {
             return local::detail(i);
         }
         // What was kept is kept with its details, so it opens without Wi-Fi.
-        if let Some(d) = self.store.kept().into_iter().find(|(k, _)| k.done && k.item.server == i.server && k.item.id == i.id) {
+        if let Some(d) =
+            self.store.kept().into_iter().find(|(k, _)| k.done && k.item.server == i.server && k.item.id == i.id)
+        {
             return Ok(d.0.detail);
         }
         self.ask(&i.server, |s| s.detail(i))
@@ -88,7 +109,11 @@ impl Hub {
     }
 
     pub fn report(&self, i: &Item, d: &Detail, at: f64, r: Report) -> Res<()> {
-        if i.server == HERE { Ok(()) } else { self.ask(&i.server, |s| s.report(i, d, at, r)) }
+        if i.server == HERE {
+            Ok(())
+        } else {
+            self.ask(&i.server, |s| s.report(i, d, at, r))
+        }
     }
 
     /// Where to fetch a track from, for keeping it.

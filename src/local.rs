@@ -63,7 +63,9 @@ fn tags(p: &Path) -> Option<(Tags, Option<Vec<u8>>)> {
     let track = f.first_track(TrackType::Audio)?;
     let rate = track.codec_params.as_ref().and_then(|p| p.audio()).and_then(|p| p.sample_rate);
     t.secs = match (track.duration, track.time_base, track.num_frames, rate) {
-        (Some(d), Some(tb), ..) => Timestamp::try_from(d.get()).map_or(0.0, |n| tb.calc_time_saturating(n).as_secs_f64()),
+        (Some(d), Some(tb), ..) => {
+            Timestamp::try_from(d.get()).map_or(0.0, |n| tb.calc_time_saturating(n).as_secs_f64())
+        }
         (.., Some(n), Some(r)) if r > 0 => n as f64 / r as f64,
         _ => 0.0,
     };
@@ -123,9 +125,26 @@ fn walk(root: &Path, dir: &Path, kind: Kind, deep: u32, out: &mut Vec<Item>) {
     let mut add = |id: &Path, first: &Path, one: bool| {
         // Only the first file is opened here; the rest wait until they're wanted.
         let t = look(first).map(|x| x.0).unwrap_or_default();
-        let name = if one { stem(id) } else { id.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default() };
-        let title = if !t.album.is_empty() { t.album } else if one && !t.title.is_empty() { t.title } else { name };
-        out.push(Item { server: HERE.into(), id: id.display().to_string(), kind, title, by: t.by, reader: String::new(), secs: if one { t.secs } else { 0.0 }, size: 0, at: 0.0 });
+        let name =
+            if one { stem(id) } else { id.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default() };
+        let title = if !t.album.is_empty() {
+            t.album
+        } else if one && !t.title.is_empty() {
+            t.title
+        } else {
+            name
+        };
+        out.push(Item {
+            server: HERE.into(),
+            id: id.display().to_string(),
+            kind,
+            title,
+            by: t.by,
+            reader: String::new(),
+            secs: if one { t.secs } else { 0.0 },
+            size: 0,
+            at: 0.0,
+        });
     };
     if dir == root && kind == Kind::Book {
         for f in &files {
@@ -174,7 +193,10 @@ pub fn detail(item: &Item) -> Result<Detail, String> {
 pub fn cover(item: &Item) -> Option<Vec<u8>> {
     let p = Path::new(&item.id);
     let (dir, first) = if p.is_file() { (None, p.to_path_buf()) } else { (Some(p), sounds(p).0.first()?.clone()) };
-    for n in dir.into_iter().flat_map(|d| ["cover.jpg", "folder.jpg", "cover.png", "Cover.jpg", "Folder.jpg"].map(|n| d.join(n))) {
+    for n in dir
+        .into_iter()
+        .flat_map(|d| ["cover.jpg", "folder.jpg", "cover.png", "Cover.jpg", "Folder.jpg"].map(|n| d.join(n)))
+    {
         if let Ok(b) = std::fs::read(n) {
             return Some(b);
         }

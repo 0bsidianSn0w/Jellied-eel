@@ -39,25 +39,59 @@ fn title(bar: bool) -> String {
 impl Window {
     fn open(real: bool, bar: bool) -> Result<Window, String> {
         let e = |_| "Can't open a window.".to_string();
-        let (x, n) = RustConnection::connect(if std::env::var_os("DISPLAY").is_none() { Some(":0") } else { None }).map_err(|_| "There's no screen to show a window on.")?;
+        let (x, n) = RustConnection::connect(if std::env::var_os("DISPLAY").is_none() { Some(":0") } else { None })
+            .map_err(|_| "There's no screen to show a window on.")?;
         let s = &x.setup().roots[n];
         let (depth, root) = (s.root_depth, s.root);
-        let f = x.setup().pixmap_formats.iter().find(|f| f.depth == depth).ok_or("This screen isn't one I know how to draw on.")?;
+        let f = x
+            .setup()
+            .pixmap_formats
+            .iter()
+            .find(|f| f.depth == depth)
+            .ok_or("This screen isn't one I know how to draw on.")?;
         let (bits, pad) = (f.bits_per_pixel, f.scanline_pad);
         let mut size = (s.width_in_pixels as u32, s.height_in_pixels as u32);
         if !real {
-            size = std::env::var("JELLIED_EEL_SIZE").ok().and_then(|v| v.split_once('x').and_then(|(a, b)| Some((a.parse().ok()?, b.parse().ok()?)))).unwrap_or((600, 800));
+            size = std::env::var("JELLIED_EEL_SIZE")
+                .ok()
+                .and_then(|v| v.split_once('x').and_then(|(a, b)| Some((a.parse().ok()?, b.parse().ok()?))))
+                .unwrap_or((600, 800));
         }
-        let (win, gc) = (x.generate_id().map_err(|_| "Can't open a window.")?, x.generate_id().map_err(|_| "Can't open a window.")?);
-        let aux = CreateWindowAux::new().background_pixel(s.white_pixel).event_mask(EventMask::EXPOSURE | EventMask::BUTTON_PRESS | EventMask::BUTTON_RELEASE | EventMask::STRUCTURE_NOTIFY);
-        x.create_window(depth, win, root, 0, 0, size.0 as u16, size.1 as u16, 0, WindowClass::INPUT_OUTPUT, s.root_visual, &aux).map_err(e)?;
+        let (win, gc) = (
+            x.generate_id().map_err(|_| "Can't open a window.")?,
+            x.generate_id().map_err(|_| "Can't open a window.")?,
+        );
+        let aux = CreateWindowAux::new().background_pixel(s.white_pixel).event_mask(
+            EventMask::EXPOSURE | EventMask::BUTTON_PRESS | EventMask::BUTTON_RELEASE | EventMask::STRUCTURE_NOTIFY,
+        );
+        x.create_window(
+            depth,
+            win,
+            root,
+            0,
+            0,
+            size.0 as u16,
+            size.1 as u16,
+            0,
+            WindowClass::INPUT_OUTPUT,
+            s.root_visual,
+            &aux,
+        )
+        .map_err(e)?;
         x.create_gc(gc, win, &CreateGCAux::new()).map_err(e)?;
         let atom = |n: &[u8]| x.intern_atom(false, n).ok().and_then(|c| c.reply().ok()).map_or(0, |r| r.atom);
         let (protocols, delete) = (atom(b"WM_PROTOCOLS"), atom(b"WM_DELETE_WINDOW"));
         let w = Window { x: Arc::new(x), win, gc, depth, bits, pad, last: vec![], size, shown: false, bar, delete };
         w.name()?;
         if !real {
-            w.x.change_property8(PropMode::REPLACE, w.win, AtomEnum::WM_CLASS, AtomEnum::STRING, b"jellied-eel\0jellied-eel\0").map_err(|_| "Can't open a window.")?;
+            w.x.change_property8(
+                PropMode::REPLACE,
+                w.win,
+                AtomEnum::WM_CLASS,
+                AtomEnum::STRING,
+                b"jellied-eel\0jellied-eel\0",
+            )
+            .map_err(|_| "Can't open a window.")?;
         }
         // So that a window manager asks us to close in place of killing us.
         if protocols != 0 && delete != 0 {
@@ -67,7 +101,15 @@ impl Window {
     }
 
     fn name(&self) -> Result<(), String> {
-        self.x.change_property8(PropMode::REPLACE, self.win, AtomEnum::WM_NAME, AtomEnum::STRING, title(self.bar).as_bytes()).map_err(|_| "Can't open a window.".to_string())?;
+        self.x
+            .change_property8(
+                PropMode::REPLACE,
+                self.win,
+                AtomEnum::WM_NAME,
+                AtomEnum::STRING,
+                title(self.bar).as_bytes(),
+            )
+            .map_err(|_| "Can't open a window.".to_string())?;
         let _ = self.x.flush();
         Ok(())
     }
@@ -142,7 +184,18 @@ impl Window {
                 }
                 data.resize(start + line, 0);
             }
-            let _ = self.x.put_image(ImageFormat::Z_PIXMAP, self.win, self.gc, (x1 - x0) as u16, (end - top) as u16, x0 as i16, top as i16, 0, self.depth, &data);
+            let _ = self.x.put_image(
+                ImageFormat::Z_PIXMAP,
+                self.win,
+                self.gc,
+                (x1 - x0) as u16,
+                (end - top) as u16,
+                x0 as i16,
+                top as i16,
+                0,
+                self.depth,
+                &data,
+            );
         }
     }
 }
@@ -296,7 +349,9 @@ pub fn run(start: Start) -> Result<(), String> {
                     down = Some((b.event_x as i32, b.event_y as i32));
                     continue;
                 }
-                Event::ButtonPress(b) if b.detail == 4 || b.detail == 5 => Msg::Swipe(if b.detail == 5 { 1 } else { -1 }),
+                Event::ButtonPress(b) if b.detail == 4 || b.detail == 5 => {
+                    Msg::Swipe(if b.detail == 5 { 1 } else { -1 })
+                }
                 Event::ButtonRelease(b) if b.detail == 1 => {
                     let Some((x0, y0)) = down.take() else { continue };
                     let (dx, dy) = (b.event_x as i32 - x0, b.event_y as i32 - y0);
@@ -383,8 +438,13 @@ pub fn handover() -> Result<(), String> {
     let dir = std::env::var("KOREADER_DIR").unwrap_or_else(|_| "/mnt/us/koreader".into());
     // Its start script puts the Kindle's own screen back after it, then deletes its copy.
     let open = || {
-        let running = std::fs::read_dir("/proc").into_iter().flatten().flatten().filter_map(|e| std::fs::read(e.path().join("cmdline")).ok());
-        std::path::Path::new("/var/tmp/koreader.sh").exists() || running.into_iter().any(|c| c.windows(10).any(|w| w == b"reader.lua"))
+        let running = std::fs::read_dir("/proc")
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter_map(|e| std::fs::read(e.path().join("cmdline")).ok());
+        std::path::Path::new("/var/tmp/koreader.sh").exists()
+            || running.into_iter().any(|c| c.windows(10).any(|w| w == b"reader.lua"))
     };
     let mut left = 60;
     while open() {
@@ -404,7 +464,11 @@ pub fn handover() -> Result<(), String> {
             return Ok(());
         }
     }
-    let e = std::process::Command::new("sh").arg(format!("{dir}/koreader.sh")).args(["--kual", "--asap"]).env_remove("LD_LIBRARY_PATH").exec();
+    let e = std::process::Command::new("sh")
+        .arg(format!("{dir}/koreader.sh"))
+        .args(["--kual", "--asap"])
+        .env_remove("LD_LIBRARY_PATH")
+        .exec();
     Err(format!("KOReader won't start: {e}"))
 }
 

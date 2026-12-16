@@ -3,8 +3,8 @@
 use crate::output::{Cut, Sink};
 use crate::servers::{Detail, Item, Report};
 use crate::sound::*;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -49,7 +49,7 @@ pub enum Event {
     Changed,
     /// A second or so has gone by. True once in ten, for things that show it less exactly.
     Moved(bool),
-    Place(Item, Detail, f64, Report),
+    Place(Item, Arc<Detail>, f64, Report),
     Trouble(String),
     Ended,
 }
@@ -133,7 +133,25 @@ impl Player {
         let p = Player { tx, status: status.clone(), poke: poke.clone(), cut: Arc::default() };
         let cut = p.cut.clone();
         std::thread::spawn(move || {
-            Run { rx, sink_cmd: sink, status, poke, cut, events, job: None, dec: None, sink: None, stretch: Stretch::new(speed), track: 0, told: Instant::now(), shown: (0, 0), moved: Instant::now(), failed_at: None, died: false }.run()
+            Run {
+                rx,
+                sink_cmd: sink,
+                status,
+                poke,
+                cut,
+                events,
+                job: None,
+                dec: None,
+                sink: None,
+                stretch: Stretch::new(speed),
+                track: 0,
+                told: Instant::now(),
+                shown: (0, 0),
+                moved: Instant::now(),
+                failed_at: None,
+                died: false,
+            }
+            .run()
         });
         p
     }
@@ -222,7 +240,7 @@ impl Run {
     fn tell(&mut self, r: Report) {
         self.told = Instant::now();
         if let Some((j, d)) = &self.job {
-            let _ = self.events.send(Event::Place(j.item.clone(), (**d).clone(), self.at(), r));
+            let _ = self.events.send(Event::Place(j.item.clone(), d.clone(), self.at(), r));
         }
     }
 

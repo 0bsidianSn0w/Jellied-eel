@@ -1,0 +1,4 @@
+# Drawing takes a canvas, a place, a size and a shade; bundling those up reads no better.
+too-many-arguments-threshold = 9
+# A failed send only means that the app is closing, and hands back the message it couldn't send.
+large-error-threshold = 512

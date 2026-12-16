@@ -31,7 +31,8 @@ impl Decoder {
         let mss = MediaSourceStream::new(src, Default::default());
         let mut hint = Hint::new();
         hint.with_extension(ext);
-        let format = symphonia::default::get_probe().probe(&hint, mss, Default::default(), Default::default()).map_err(say)?;
+        let format =
+            symphonia::default::get_probe().probe(&hint, mss, Default::default(), Default::default()).map_err(say)?;
         // Books often carry their cover as a second track.
         let (track, rate, dec) = format
             .tracks()
@@ -54,9 +55,8 @@ impl Decoder {
         self.res = Resample::new(self.rate);
         let tb = self.format.tracks().iter().find(|t| t.id == self.track).and_then(|t| t.time_base);
         let early = got.required_ts.get().saturating_sub(got.actual_ts.get()).max(0);
-        self.skip = tb.map_or(0, |tb| {
-            (tb.calc_time_saturating(Timestamp::new(early)).as_secs_f64() * self.rate as f64) as u64
-        });
+        self.skip =
+            tb.map_or(0, |tb| (tb.calc_time_saturating(Timestamp::new(early)).as_secs_f64() * self.rate as f64) as u64);
         Ok(())
     }
 
@@ -248,7 +248,9 @@ fn best(tail: &[Frame], b: &[Frame]) -> usize {
         }
         dot / pow.sqrt()
     };
-    let top = |r: &mut dyn Iterator<Item = usize>| r.map(|o| (o, score(o))).fold((0, f32::MIN), |a, b| if b.1 > a.1 { b } else { a }).0;
+    let top = |r: &mut dyn Iterator<Item = usize>| {
+        r.map(|o| (o, score(o))).fold((0, f32::MIN), |a, b| if b.1 > a.1 { b } else { a }).0
+    };
     let near = top(&mut (0..=LOOK).step_by(8));
     top(&mut (near.saturating_sub(7)..=(near + 7).min(LOOK)))
 }

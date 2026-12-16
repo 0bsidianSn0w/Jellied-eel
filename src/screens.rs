@@ -118,12 +118,20 @@ pub fn bytes(n: u64) -> String {
     if n > 0 && mb < 1.0 {
         return "under 1 MB".into();
     }
-    if mb >= 1000.0 { format!("{:.1} GB", mb / 1000.0) } else { format!("{:.0} MB", mb) }
+    if mb >= 1000.0 {
+        format!("{:.1} GB", mb / 1000.0)
+    } else {
+        format!("{:.0} MB", mb)
+    }
 }
 
 pub fn clock(s: f32) -> String {
     let s = s.max(0.0) as u32;
-    if s >= 3600 { format!("{}:{:02}:{:02}", s / 3600, s / 60 % 60, s % 60) } else { format!("{}:{:02}", s / 60, s % 60) }
+    if s >= 3600 {
+        format!("{}:{:02}:{:02}", s / 3600, s / 60 % 60, s % 60)
+    } else {
+        format!("{}:{:02}", s / 60, s % 60)
+    }
 }
 
 pub struct Ui<'a> {
@@ -141,7 +149,13 @@ impl Ui<'_> {
         }
         let blank = Image { w: 2, h: 2, px: vec![WASH; 4] };
         self.look.cover(self.c, &blank, x, y, side, side, grand);
-        let first = title.trim_start_matches("The ").chars().find(|c| c.is_alphanumeric()).unwrap_or('♪').to_uppercase().to_string();
+        let first = title
+            .trim_start_matches("The ")
+            .chars()
+            .find(|c| c.is_alphanumeric())
+            .unwrap_or('♪')
+            .to_uppercase()
+            .to_string();
         let t = self.look.heading(side * 0.5);
         self.text(Type { track: 0.0, ..t }, x + side / 2.0, y + side * 0.66, Align::Center, SOFT, &first);
     }
@@ -190,7 +204,16 @@ impl Ui<'_> {
     }
 
     /// A list, for everything from albums to settings. Gives back how many lines fit.
-    pub fn list(&mut self, title: &str, tab: Option<usize>, rows: &[Row], from: usize, empty: &str, search: Option<&str>, now: Option<&Playing>) -> (Hits, usize) {
+    pub fn list(
+        &mut self,
+        title: &str,
+        tab: Option<usize>,
+        rows: &[Row],
+        from: usize,
+        empty: &str,
+        search: Option<&str>,
+        now: Option<&Playing>,
+    ) -> (Hits, usize) {
         let l = self.look;
         let (w, h) = (self.c.w, self.c.h);
         let mut hits = Hits::new();
@@ -312,7 +335,9 @@ impl Ui<'_> {
             y += 40.0;
         }
         for p in lines {
-            for line in p.lines().flat_map(|p| self.c.wrap(self.f, l.body(21.0), p, w - M * 2.0 - 40.0, 8)).collect::<Vec<_>>() {
+            for line in
+                p.lines().flat_map(|p| self.c.wrap(self.f, l.body(21.0), p, w - M * 2.0 - 40.0, 8)).collect::<Vec<_>>()
+            {
                 self.text(l.body(21.0), w / 2.0, y, Align::Center, SOFT, &line);
                 y += 29.0;
             }
@@ -329,7 +354,15 @@ impl Ui<'_> {
     }
 
     /// Typing. `hide` shows dots, for passwords.
-    pub fn keyboard(&mut self, title: &str, hint: &str, text: &str, keys: Keys, hide: Option<bool>, done: &str) -> Hits {
+    pub fn keyboard(
+        &mut self,
+        title: &str,
+        hint: &str,
+        text: &str,
+        keys: Keys,
+        hide: Option<bool>,
+        done: &str,
+    ) -> Hits {
         let l = self.look;
         let (w, h) = (self.c.w, self.c.h);
         let mut hits = Hits::new();
@@ -381,7 +414,14 @@ impl Ui<'_> {
                 ui.c.round_line(r[0], r[1], r[2], r[3], radius, 1.0, FAINT);
             }
             let size = if s.chars().count() > 1 { 18.0 } else { 25.0 };
-            ui.text(Type { track: 0.0, ..ty(Font::Jost, size) }, x + wide / 2.0, y + key / 2.0 + size * 0.34, Align::Center, if strong { PAPER } else { INK }, s);
+            ui.text(
+                Type { track: 0.0, ..ty(Font::Jost, size) },
+                x + wide / 2.0,
+                y + key / 2.0 + size * 0.34,
+                Align::Center,
+                if strong { PAPER } else { INK },
+                s,
+            );
             hits.push(([x, y, wide, key], tap));
         };
         for (i, row) in rows.iter().enumerate() {
@@ -389,7 +429,15 @@ impl Ui<'_> {
             let n = row.chars().count() as f32;
             let mut x = (w - n * unit) / 2.0;
             if i == 3 {
-                cap(self, 8.0, y, x - 8.0, if keys == Keys::Signs { "abc" } else { "Shift" }, if keys == Keys::Signs { Tap::Symbols } else { Tap::Shift }, keys == Keys::Big);
+                cap(
+                    self,
+                    8.0,
+                    y,
+                    x - 8.0,
+                    if keys == Keys::Signs { "abc" } else { "Shift" },
+                    if keys == Keys::Signs { Tap::Symbols } else { Tap::Shift },
+                    keys == Keys::Big,
+                );
             }
             for ch in row.chars() {
                 cap(self, x, y, unit, &ch.to_string(), Tap::Key(ch), false);
@@ -409,7 +457,7 @@ impl Ui<'_> {
             (1.0, ".", Tap::Key('.')),
             (2.5, done, Tap::Done),
         ] {
-            cap(self, x, y, wide * unit, s, tap.clone(), tap == Tap::Done);
+            cap(self, x, y, wide * unit, s, tap, tap == Tap::Done);
             x += wide * unit;
         }
         hits
@@ -449,7 +497,8 @@ impl Ui<'_> {
             l.flourish(self.c, y + 70.0 + side);
         }
         self.text(l.title(34.0), w / 2.0, y + 350.0, Align::Center, INK, "Music and books, beautifully");
-        let say = format!("Add your Jellyfin, Navidrome or Audiobookshelf server, or copy files into {media} over USB.");
+        let say =
+            format!("Add your Jellyfin, Navidrome or Audiobookshelf server, or copy files into {media} over USB.");
         for (i, line) in self.c.wrap(self.f, l.credit(20.0), &say, w - 120.0, 4).iter().enumerate() {
             self.text(l.credit(20.0), w / 2.0, y + 388.0 + i as f32 * 27.0, Align::Center, SOFT, line);
         }
@@ -621,7 +670,17 @@ impl Ui<'_> {
     ///
     /// `play` names the first button. `state` replaces the second one's offer to download,
     /// when there's nothing to offer.
-    pub fn detail(&mut self, b: &Card, about: &str, size: u64, space: &Space, parts: &[(String, String)], play: &str, state: Option<&str>, book: bool) -> Hits {
+    pub fn detail(
+        &mut self,
+        b: &Card,
+        about: &str,
+        size: u64,
+        space: &Space,
+        parts: &[(String, String)],
+        play: &str,
+        state: Option<&str>,
+        book: bool,
+    ) -> Hits {
         let l = self.look;
         let w = self.c.w;
         let mut hits = Hits::new();
@@ -661,15 +720,23 @@ impl Ui<'_> {
         let used = (space.total - space.free.min(space.total)) as f32 / t;
         let mut y = y + 82.0;
         if state.is_none() {
-        l.gauge(self.c, M, y, w - M * 2.0, 14.0, &[(used, SOFT), (size as f32 / t, if fits { RULE } else { INK })], 1.0 - space.reserve as f32 / t);
-        let say = if fits {
-            format!("{} would still be free for other downloads", bytes(space.usable() - size))
-        } else {
-            format!("Needs {} more space. Streaming still works.", bytes(size - space.usable()))
-        };
-        self.fitted(l.body(17.0), M, y + 38.0, Align::Left, if fits { SOFT } else { INK }, &say, w - M * 2.0);
+            l.gauge(
+                self.c,
+                M,
+                y,
+                w - M * 2.0,
+                14.0,
+                &[(used, SOFT), (size as f32 / t, if fits { RULE } else { INK })],
+                1.0 - space.reserve as f32 / t,
+            );
+            let say = if fits {
+                format!("{} would still be free for other downloads", bytes(space.usable() - size))
+            } else {
+                format!("Needs {} more space. Streaming still works.", bytes(size - space.usable()))
+            };
+            self.fitted(l.body(17.0), M, y + 38.0, Align::Left, if fits { SOFT } else { INK }, &say, w - M * 2.0);
 
-        y += 76.0;
+            y += 76.0;
         } else {
             y += 16.0;
         }
@@ -691,7 +758,14 @@ impl Ui<'_> {
         hits
     }
 
-    pub fn storage(&mut self, s: &Space, kept: &[(Card, u64)], going: Option<(&str, f32)>, from: usize, now: Option<&Playing>) -> (Hits, usize) {
+    pub fn storage(
+        &mut self,
+        s: &Space,
+        kept: &[(Card, u64)],
+        going: Option<(&str, f32)>,
+        from: usize,
+        now: Option<&Playing>,
+    ) -> (Hits, usize) {
         let l = self.look;
         let w = self.c.w;
         let mut hits = Hits::new();
@@ -709,10 +783,15 @@ impl Ui<'_> {
         let t = s.total.max(1) as f32;
         let used = s.total - s.free.min(s.total);
         let y = y + 106.0;
-        let parts = [(used.saturating_sub(s.ours) as f32 / t, FAINT), (s.ours as f32 / t, INK), (s.queued as f32 / t, RULE)];
+        let parts =
+            [(used.saturating_sub(s.ours) as f32 / t, FAINT), (s.ours as f32 / t, INK), (s.queued as f32 / t, RULE)];
         l.gauge(self.c, M, y, w - M * 2.0, 24.0, &parts, 1.0 - s.reserve as f32 / t);
         let mut x = M;
-        for (g, name, n) in [(INK, "Jellied Eel", s.ours), (FAINT, "Everything else", used.saturating_sub(s.ours)), (PAPER, "Kept free", s.reserve)] {
+        for (g, name, n) in [
+            (INK, "Jellied Eel", s.ours),
+            (FAINT, "Everything else", used.saturating_sub(s.ours)),
+            (PAPER, "Kept free", s.reserve),
+        ] {
             self.c.circle(x + 6.0, y + 49.0, 6.0, g);
             self.c.ring(x + 6.0, y + 49.0, 6.0, 1.2, INK);
             let text = format!("{name} {}", bytes(n));
@@ -735,7 +814,14 @@ impl Ui<'_> {
         if kept.len() > per {
             per = ((end - 40.0 - y) / 76.0) as usize;
             let y = end - 20.0;
-            self.text(l.body(18.0), w / 2.0, y + 6.0, Align::Center, SOFT, &format!("{} of {}", from / per.max(1) + 1, kept.len().div_ceil(per.max(1))));
+            self.text(
+                l.body(18.0),
+                w / 2.0,
+                y + 6.0,
+                Align::Center,
+                SOFT,
+                &format!("{} of {}", from / per.max(1) + 1, kept.len().div_ceil(per.max(1))),
+            );
             for (go, icon, d) in [(from > 0, Icon::Back, -1.0), (from + per < kept.len(), Icon::Forward, 1.0)] {
                 if go {
                     let x = w / 2.0 + d * 96.0;
@@ -746,7 +832,14 @@ impl Ui<'_> {
         }
         let per = per.max(1);
         if kept.is_empty() {
-            self.text(l.credit(20.0), M, y + 34.0, Align::Left, SOFT, "Nothing yet. Open a book or album and choose Keep.");
+            self.text(
+                l.credit(20.0),
+                M,
+                y + 34.0,
+                Align::Left,
+                SOFT,
+                "Nothing yet. Open a book or album and choose Keep.",
+            );
         }
         for (i, (b, n)) in kept.iter().enumerate().skip(from).take(per) {
             self.art(&b.cover, &b.title, [M + 4.0, y + 11.0, 54.0], false);

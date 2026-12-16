@@ -45,7 +45,12 @@ pub fn let_go_of_everything() {
     let _ = std::env::set_current_dir("/");
     // KOReader's own libraries would be no good to the sound helper.
     std::env::remove_var("LD_LIBRARY_PATH");
-    let open: Vec<i32> = std::fs::read_dir("/proc/self/fd").into_iter().flatten().flatten().filter_map(|e| e.file_name().to_str()?.parse().ok()).collect();
+    let open: Vec<i32> = std::fs::read_dir("/proc/self/fd")
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|e| e.file_name().to_str()?.parse().ok())
+        .collect();
     for f in open.into_iter().filter(|f| *f > 2) {
         // SAFETY: this comes first in `main`, when nothing in here has opened anything yet.
         unsafe { libc::close(f) };
@@ -133,7 +138,8 @@ impl Kindle {
         if !real {
             let home = env("HOME").unwrap_or_default();
             let data = env("JELLIED_EEL_DATA").unwrap_or_else(|| home.join(".local/share/jellied-eel"));
-            let sound = std::env::var("JELLIED_EEL_SOUND").unwrap_or_else(|_| "pacat --format=s16le --rate=44100 --channels=2 --latency-msec=200".into());
+            let sound = std::env::var("JELLIED_EEL_SOUND")
+                .unwrap_or_else(|_| "pacat --format=s16le --rate=44100 --channels=2 --latency-msec=200".into());
             return Kindle {
                 real,
                 out: Out::Computer,
@@ -179,7 +185,10 @@ impl Kindle {
         }
         std::thread::spawn(move || loop {
             let mut c = Command::new("lipc-wait-event");
-            c.args(["-m", POWER, "readyToSuspend,goingToScreenSaver,outOfScreenSaver"]).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null());
+            c.args(["-m", POWER, "readyToSuspend,goingToScreenSaver,outOfScreenSaver"])
+                .stdin(Stdio::null())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::null());
             #[cfg(target_os = "linux")]
             {
                 use std::os::unix::process::CommandExt;
@@ -213,7 +222,10 @@ impl Kindle {
     pub fn announce(&self, playing: bool) {
         if self.real && self.out == Out::Bluetooth {
             let s = if playing { "Started" } else { "Stopped" };
-            run("dbus-send", &["--system", "--type=signal", "/default", &format!("com.lab126.playermgr.playermgrPlayback{s}")]);
+            run(
+                "dbus-send",
+                &["--system", "--type=signal", "/default", &format!("com.lab126.playermgr.playermgrPlayback{s}")],
+            );
         }
     }
 
@@ -249,7 +261,11 @@ impl Kindle {
                 std::thread::sleep(Duration::from_secs(2));
             }
             set(BT, "BTenable", "1:1");
-            set("com.lab126.pillow", "customDialog", r#"{"name":"bt_wizard_dialog","clientParams":{"show":true,"winmgrModal":true,"replySrc":""}}"#);
+            set(
+                "com.lab126.pillow",
+                "customDialog",
+                r#"{"name":"bt_wizard_dialog","clientParams":{"show":true,"winmgrModal":true,"replySrc":""}}"#,
+            );
         }
     }
 }

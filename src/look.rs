@@ -527,7 +527,8 @@ fn lily(c: &mut Canvas, x: f32, y: f32, r: f32, a: f32) {
 fn lily_frame(c: &mut Canvas, x: f32, y: f32, w: f32, h: f32) {
     // Round the picture's corners by painting paper over them.
     let r = 34.0;
-    for (cx, cy, sx, sy) in [(x, y, 1.0, 1.0), (x + w, y, -1.0, 1.0), (x, y + h, 1.0, -1.0), (x + w, y + h, -1.0, -1.0)] {
+    for (cx, cy, sx, sy) in [(x, y, 1.0, 1.0), (x + w, y, -1.0, 1.0), (x, y + h, 1.0, -1.0), (x + w, y + h, -1.0, -1.0)]
+    {
         let k = 1.0 - 0.5523;
         let p = c.path(|p| {
             p.move_to(cx - sx, cy - sy);
@@ -546,7 +547,10 @@ fn lily_frame(c: &mut Canvas, x: f32, y: f32, w: f32, h: f32) {
     for (cx, cy, d, u) in [(x, y + h, 1.0f32, -1.0f32), (x + w, y, -1.0, 1.0)] {
         // Stems that leave the corner and run along both sides.
         for (tx, ty, bend) in [(150.0, 0.0, 26.0), (0.0, 165.0, 26.0)] {
-            let (ex, ey) = (cx + d * tx - d * if tx == 0.0 { 4.0 } else { 0.0 }, cy + u * ty - u * if ty == 0.0 { 4.0 } else { 0.0 });
+            let (ex, ey) = (
+                cx + d * tx - d * if tx == 0.0 { 4.0 } else { 0.0 },
+                cy + u * ty - u * if ty == 0.0 { 4.0 } else { 0.0 },
+            );
             let (mx, my) = if ty == 0.0 { (cx + d * 70.0, cy - u * bend) } else { (cx - d * bend, cy + u * 75.0) };
             let (hx, hy) = (cx - d * 12.0, cy - u * 12.0);
             for t in [4.6f32, 0.0] {
@@ -561,7 +565,17 @@ fn lily_frame(c: &mut Canvas, x: f32, y: f32, w: f32, h: f32) {
                     }
                 }
             }
-            let along = if ty == 0.0 { if d > 0.0 { 0.0 } else { PI } } else if u > 0.0 { PI / 2.0 } else { -PI / 2.0 };
+            let along = if ty == 0.0 {
+                if d > 0.0 {
+                    0.0
+                } else {
+                    PI
+                }
+            } else if u > 0.0 {
+                PI / 2.0
+            } else {
+                -PI / 2.0
+            };
             for (q, side) in [(0.42f32, 0.55f32), (0.62, -0.55), (0.82, 0.5)] {
                 let a = (1.0 - q) * (1.0 - q);
                 let b = 2.0 * q * (1.0 - q);
@@ -584,14 +598,22 @@ pub fn draw_icon(c: &mut Canvas, icon: Icon, x: f32, y: f32, r: f32, g: u8) {
     let mut poly = |pts: &[(f32, f32)], close: bool, fill: bool| {
         let p = c.path(|p| {
             for (i, &(a, b)) in pts.iter().enumerate() {
-                if i == 0 { p.move_to(x + a * r, y + b * r) } else { p.line_to(x + a * r, y + b * r) }
+                if i == 0 {
+                    p.move_to(x + a * r, y + b * r)
+                } else {
+                    p.line_to(x + a * r, y + b * r)
+                }
             }
             if close {
                 p.close()
             }
         });
         if let Some(p) = p {
-            if fill { c.fill(&p, g) } else { c.stroke(&p, w, g) }
+            if fill {
+                c.fill(&p, g)
+            } else {
+                c.stroke(&p, w, g)
+            }
         }
     };
     match icon {
@@ -670,7 +692,9 @@ pub fn draw_icon(c: &mut Canvas, icon: Icon, x: f32, y: f32, r: f32, g: u8) {
             c.ring(x, y, r * 0.62, w * 1.2, g);
             for i in 0..8 {
                 let a = i as f32 / 8.0 * TAU;
-                if let Some(p) = line(x + a.cos() * r * 0.68, y + a.sin() * r * 0.68, x + a.cos() * r * 0.95, y + a.sin() * r * 0.95) {
+                if let Some(p) =
+                    line(x + a.cos() * r * 0.68, y + a.sin() * r * 0.68, x + a.cos() * r * 0.95, y + a.sin() * r * 0.95)
+                {
                     c.stroke(&p, w * 1.5, g)
                 }
             }
@@ -681,7 +705,11 @@ pub fn draw_icon(c: &mut Canvas, icon: Icon, x: f32, y: f32, r: f32, g: u8) {
                 for i in 0..=28 {
                     let a = -PI / 2.0 + d * (0.35 + i as f32 / 28.0 * (TAU - 0.75));
                     let (px, py) = (x + a.cos() * r, y + a.sin() * r);
-                    if i == 0 { p.move_to(px, py) } else { p.line_to(px, py) }
+                    if i == 0 {
+                        p.move_to(px, py)
+                    } else {
+                        p.line_to(px, py)
+                    }
                 }
             });
             if let Some(p) = p {
@@ -705,7 +733,11 @@ fn arc(x: f32, y: f32, r: f32, a0: f32, a1: f32) -> Option<Path> {
     for i in 0..=24 {
         let a = a0 + (a1 - a0) * i as f32 / 24.0;
         let (px, py) = (x + a.cos() * r, y + a.sin() * r);
-        if i == 0 { p.move_to(px, py) } else { p.line_to(px, py) }
+        if i == 0 {
+            p.move_to(px, py)
+        } else {
+            p.line_to(px, py)
+        }
     }
     p.finish()
 }
