@@ -22,6 +22,7 @@ target/debug/jellied-eel icon build/icon.png
 cp package/launch.sh package/install.sh package/uninstall.sh package/koreader.sh package/README.txt $root/
 cp -r package/jelliedeel.koplugin $root/
 cp assets/fonts/*OFL* $root/licences/
+cargo metadata --format-version 1 --filter-platform $target | python3 -I tools/licences.py > $root/licences/libraries.txt
 cat $root/bin/* $root/jelliedeel.koplugin/* | sha256sum | cut -c1-16 > $root/BUILD
 awk -v icon="$(base64 -w0 build/icon.png)" '{ i = index($0, "@ICON@"); if (i) $0 = substr($0, 1, i - 1) icon; print }' package/scriptlet.sh > "$root/scriptlets/Jellied Eel.sh"
 cat > $root/manifest.json <<M

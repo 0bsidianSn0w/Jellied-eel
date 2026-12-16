@@ -60,8 +60,8 @@ There's no setting to accept any certificate, and nothing is sent until one has 
 Needs a jailbroken Kindle. `./package.sh` makes these in `dist/`:
 
 - `repository/`, a KPM repository to put on a web server. KPM installs only from a repository, not
-  from a file. On the Kindle: `kpm add-repo ADDRESS/manifest.v2.json`, `kpm update`, then
-  `kpm install jellied-eel`. It replaces a copy installed over USB and keeps its settings.
+  from a file. On the Kindle: `kpm add-repo https://0bsidiansn0w.github.io/Jellied-eel/manifest.v2.json`,
+  `kpm update`, then `kpm install jellied-eel`. It replaces a copy installed over USB and keeps its settings.
 - `jellied-eel_VERSION_usb.zip`: unpack onto the USB drive, eject, and open Jellied Eel from the
   library.
 
@@ -112,6 +112,9 @@ command that gets the sound, and `JELLIED_EEL_SIZE=1072x1448` picks a size.
 `cargo run -- mockups` redraws the pictures in `docs/mockups`.
 
 Building for Kindle needs `zig` and `rustup target add armv7-unknown-linux-musleabihf`.
+
+To publish a new version: raise it in `Cargo.toml`, run `./package.sh` and `tools/pages.sh`, then
+`git push github main gh-pages`. GitHub Pages serves the `gh-pages` branch.
 
 ## Thanks
 
