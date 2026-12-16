@@ -1,0 +1,45 @@
+#!/bin/sh
+# Builds everything and leaves the packages in dist/.
+set -eu
+cd "$(dirname "$0")"
+target=armv7-unknown-linux-musleabihf
+cargo build --release --target $target
+cargo build
+rm -rf build dist
+root=build/kpm
+mkdir -p $root/bin $root/scriptlets $root/licences dist
+
+# One program for every Kindle, because it carries its own C library. The sound helper has to
+# match the firmware, so both kinds are included and the program uses the one that runs.
+# Lazy binding is needed: without it the Kindle's old loader crashes before the helper starts.
+cp target/$target/release/jellied-eel $root/bin/
+zig cc -target arm-linux-gnueabihf.2.20 -mcpu=cortex_a8 -Os -s -Wall -Wl,-z,lazy -o $root/bin/eel-sound-hf helper/eel-sound.c -ldl
+zig cc -target arm-linux-gnueabi.2.12 -mcpu=cortex_a8 -Os -s -Wall -Wl,-z,lazy -o $root/bin/eel-sound-sf helper/eel-sound.c -ldl
+
+version=$(target/debug/jellied-eel version)
+target/debug/jellied-eel icon build/icon.png
+cp package/launch.sh package/install.sh package/uninstall.sh package/README.txt $root/
+cp assets/fonts/*OFL* $root/licences/
+cat $root/bin/* | sha256sum | cut -c1-16 > $root/BUILD
+awk -v icon="$(base64 -w0 build/icon.png)" '{ i = index($0, "@ICON@"); if (i) $0 = substr($0, 1, i - 1) icon; print }' package/scriptlet.sh > "$root/scriptlets/Jellied Eel.sh"
+cat > $root/manifest.json <<M
+{
+  "manifest_version": 2,
+  "id": "jellied-eel",
+  "name": "Jellied Eel",
+  "author": "awkgnu",
+  "description": "Music and audiobooks from Jellyfin, Navidrome, Audiobookshelf or your own files.",
+  "version": [$(echo "$version" | tr . ,)],
+  "dependencies": [],
+  "supported_platforms": ["kindle5", "kindlepw2", "kindlehf"]
+}
+M
+chmod 755 $root/*.sh $root/bin/* "$root/scriptlets/Jellied Eel.sh"
+(cd $root && tar --owner=0 --group=0 -czf "../../dist/jellied-eel_${version}.kpkg" *)
+
+usb=build/usb
+mkdir -p $usb/documents $usb/jellied-eel/app $usb/jellied-eel/certificates $usb/music $usb/audiobooks
+cp "$root/scriptlets/Jellied Eel.sh" $usb/documents/
+cp -r $root/bin $root/BUILD $root/launch.sh $root/README.txt $root/licences $usb/jellied-eel/app/
+(cd $usb && bsdtar -a -cf "../../dist/jellied-eel_${version}_usb.zip" *)
+ls -l dist

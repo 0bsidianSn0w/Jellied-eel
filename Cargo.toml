@@ -1,0 +1,29 @@
+[package]
+name = "jellied-eel"
+version = "0.1.0"
+edition = "2021"
+description = "Music and audiobook streamer for jailbroken Kindles"
+
+[dependencies]
+tiny-skia = "0.11"
+rustybuzz = "0.20"
+ureq = { version = "3", features = ["json"] }
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
+webpki-roots = "1"
+sha2 = "0.10"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+md-5 = "0.10"
+libc = "0.2"
+x11rb = "0.13"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
+symphonia = { version = "0.5", default-features = false, features = ["mp3", "aac", "alac", "isomp4", "flac", "vorbis", "ogg", "wav", "pcm"] }
+
+[profile.dev]
+opt-level = 1
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+strip = true
+panic = "unwind"

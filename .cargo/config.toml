@@ -1,0 +1,9 @@
+# One static binary for every Kindle with an ARMv7 processor. It carries its own libc, so it
+# doesn't matter whether the firmware around it is hard-float or soft-float.
+[target.armv7-unknown-linux-musleabihf]
+linker = "rust-lld"
+rustflags = ["-C", "target-cpu=cortex-a8", "-C", "target-feature=+crt-static"]
+
+[env]
+CC_armv7_unknown_linux_musleabihf = { value = "tools/zigcc-arm", relative = true }
+AR_armv7_unknown_linux_musleabihf = { value = "tools/zigar", relative = true }

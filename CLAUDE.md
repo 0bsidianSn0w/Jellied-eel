@@ -1,0 +1,43 @@
+# Jellied Eel
+
+Music and audiobook client for jailbroken Kindles. Rust, plus one small C helper. See README.md.
+
+- **Test device:** J9G29R. That is the Kindle Basic 10th gen (KT4, 600x800, 167 ppi), not the PW4.
+- `cargo test` covers servers, storage guard, certificates, sound and the app (driven by taps).
+  `./package.sh` cross-builds and packs into `dist/`.
+- One thread owns `App`. Anything slow runs elsewhere and sends a `Msg`.
+- Every write to the USB drive goes through `store.rs`, which must never eat into the reserve.
+- `mixersink` is silent for anything but S16LE 44.1 kHz stereo, and plays happily with no
+  headphones connected, so `Kindle::heard()` is checked before and during playback.
+- Never retry over http after a certificate was refused: it would send the password in the clear.
+- Never play from the user's real library with their own account: it moves their real place.
+  Use the stand-in servers in `src/tests.rs`, or a test user.
+- aloud, KAP and KinAMP are GPL/AGPL: facts only, no code.
+
+## Learned from the real firmware (KT4, 5.18.1.1.1)
+
+- Link the helpers with `-Wl,-z,lazy`. zig's default crashes in the Kindle's old loader.
+- `lipc-get-prop` without a flag reads either type; with `-s` it fails on numbers (`BTstate`).
+  `lipc-set-prop` needs `-i` for numbers (`deferSuspend`) and `-s` for text (`BTenable`).
+- `deferSuspend` is refused except in the state `readyToSuspend`. Answer each `readyToSuspend`
+  event with 60, as Amazon's `playermgr` does. The event comes again when that runs out, and then
+  there are only 5 seconds to answer.
+- `btfd` starts `audiomgrd` itself when headphones connect.
+- `ensureBTconnection` takes `level:source`; `1:1` is "reconnect, no pop-up". A bare `1` is refused.
+- `btfd` can drop idle headphones (off by default). It listens for `playermgrPlaybackStarted` and
+  `playermgrPlaybackStopped`, which have to go over D-Bus because `playermgr` owns the lipc name.
+- The window manager only raises a window as it is mapped, so "show" unmaps it first.
+
+- A library entry runs `sh_integration_launcher`, and the home screen comes to the front as soon as
+  the script ends. So `launch.sh` waits for the app, and a second start waits on the first through
+  the socket. Going Home kills the script with `-9`, but not the app.
+- Writing to a `.sh` in `documents` takes it out of the library for about 15 seconds.
+- KPM 0.2.2 refuses a path to a `.kpkg`; it needs a repository with a `manifest.v2.json`.
+
+## Virtual Kindle
+
+The emulator, firmware and QEMU are in `~/.cache/jellied-eel` (not in this repo). `./eink run kt4
+--headless --qmp-socket --serial-socket` in `eink-emulator/` starts it; `k` there runs a command on
+it, `shot NAME` takes a picture, `tap X Y` taps and `put` installs the latest build. It has no
+Bluetooth, so `put` uses a stand-in `lipc-get-prop` that claims headphones while `/tmp/phones`
+exists. It reboots where a real Kindle would sleep.
